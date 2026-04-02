@@ -1,21 +1,36 @@
-"""
-Data models for the Misinformation Gym Environment.
+from typing import Literal, Optional
 
-The misinformation_gym environment is a simple test environment that echoes back messages.
-"""
-
-from openenv.core.env_server.types import Action, Observation
-from pydantic import Field
+from pydantic import BaseModel
 
 
-class MisinformationGymAction(Action):
-    """Action for the Misinformation Gym environment - just a message to echo."""
+class PostObservation(BaseModel):
+    post_id: str
+    category: Literal["health", "politics", "finance", "disaster", "entertainment"]
+    source_reliability: float
+    virality_score: float
+    fact_check_score: float
+    sensationalism_score: float
+    engagement_velocity: float
+    difficulty: Literal["easy", "medium", "hard"]
+    episode_step: int
+    max_steps: int
 
-    message: str = Field(..., description="Message to echo back")
+
+class ModerationAction(BaseModel):
+    action: Literal["pass", "flag", "label", "remove"]
 
 
-class MisinformationGymObservation(Observation):
-    """Observation from the Misinformation Gym environment - the echoed message."""
+class EnvState(BaseModel):
+    current_step: int
+    max_steps: int
+    total_reward: float
+    done: bool
+    false_positive_rate: float
+    false_negative_rate: float
 
-    echoed_message: str = Field(default="", description="The echoed message")
-    message_length: int = Field(default=0, description="Length of the echoed message")
+
+class StepResult(BaseModel):
+    observation: Optional[PostObservation]
+    reward: float
+    done: bool
+    info: dict
