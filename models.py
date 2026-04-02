@@ -1,9 +1,9 @@
-from typing import Literal, Optional
+from typing import Dict, Literal, Optional
 
 from pydantic import BaseModel
 
 
-class PostObservation(BaseModel):
+class MisinformationGymObservation(BaseModel):
     post_id: str
     category: Literal["health", "politics", "finance", "disaster", "entertainment"]
     source_reliability: float
@@ -16,7 +16,7 @@ class PostObservation(BaseModel):
     max_steps: int
 
 
-class ModerationAction(BaseModel):
+class MisinformationGymAction(BaseModel):
     action: Literal["pass", "flag", "label", "remove"]
 
 
@@ -30,7 +30,7 @@ class EnvState(BaseModel):
 
 
 class StepResult(BaseModel):
-    observation: Optional[PostObservation]
+    observation: Optional[MisinformationGymObservation] = None
     reward: float
     done: bool
-    info: dict
+    info: Dict
