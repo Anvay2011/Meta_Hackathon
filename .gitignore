@@ -1,0 +1,4 @@
+.venv
+__pycache__
+*.egginfo
+server/__pycache__
