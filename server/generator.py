@@ -30,7 +30,7 @@ SIGNAL_CENTERS = {
 
 
 class PostGenerator:
-    def __init__(self, seed: int = None):
+    def __init__(self, seed: int):
         self.rng = random.Random(seed)
 
     def generate(self, difficulty: str) -> dict:
