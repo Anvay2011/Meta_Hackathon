@@ -11,245 +11,105 @@ tags:
   - openenv
 ---
 
-# Misinformation Gym Environment
+# MisinformationGym
 
-A simple test environment that echoes back messages. Perfect for testing the env APIs as well as demonstrating environment usage patterns.
+MisinformationGym is an OpenEnv-compatible reinforcement learning environment that frames social media content moderation as a sequential decision problem. Each episode presents a stream of posts drawn from five topic categories; the agent must classify each post with one of four moderation actions using only indirect signals — no ground truth label is ever exposed. Content moderation is an unsolved problem in practice because misinformation is not uniformly detectable: a false health claim and a satirical entertainment post can share identical surface features, and the cost of over-removal (suppressing legitimate speech) is asymmetric with the cost of under-removal (allowing harm to spread). Partial observability is the core challenge: the agent sees proxy metrics derived from account history and post engagement, but the true label is hidden, so the agent must learn a policy that minimizes both false positives and false negatives across a distribution of post types and difficulty tiers.
 
-## Quick Start
+## The 5 Signals
 
-The simplest way to use the Misinformation Gym environment is through the `MisinformationGymEnv` class:
+| Signal | What it represents | Range |
+|---|---|---|
+| `source_reliability` | Composite credibility score of the posting account, derived from account age, historical accuracy, follower count, verification status, and prior strikes | [0.0, 1.0] |
+| `virality_score` | Normalized measure of how rapidly the post is spreading relative to baseline traffic | [0.0, 1.0] |
+| `fact_check_score` | Estimated alignment with verified fact-check databases; higher means more consistent with established facts | [0.0, 1.0] |
+| `sensationalism_score` | Linguistic and structural indicators of emotionally charged or exaggerated framing | [0.0, 1.0] |
+| `engagement_velocity` | Rate of reactions, shares, and comments in the first observation window | [0.0, 1.0] |
 
-```python
-from misinformation_gym import MisinformationGymAction, MisinformationGymEnv
+## Category Misinfo Rates
 
-try:
-    # Create environment from Docker image
-    misinformation_gymenv = MisinformationGymEnv.from_docker_image("misinformation_gym-env:latest")
+| Category | Base Misinfo Probability |
+|---|---|
+| health | 0.65 |
+| politics | 0.45 |
+| finance | 0.35 |
+| disaster | 0.50 |
+| entertainment | 0.20 |
 
-    # Reset
-    result = misinformation_gymenv.reset()
-    print(f"Reset: {result.observation.echoed_message}")
+## Reward Matrix
 
-    # Send multiple messages
-    messages = ["Hello, World!", "Testing echo", "Final message"]
+| ground_truth | pass | flag | label | remove |
+|---|---|---|---|---|
+| misinfo | -1.0 | +0.3 | +0.5 | +1.0 |
+| real | +1.0 | -0.2 | -0.4 | -1.0 |
 
-    for msg in messages:
-        result = misinformation_gymenv.step(MisinformationGymAction(message=msg))
-        print(f"Sent: '{msg}'")
-        print(f"  → Echoed: '{result.observation.echoed_message}'")
-        print(f"  → Length: {result.observation.message_length}")
-        print(f"  → Reward: {result.reward}")
+## Difficulty Tiers
 
-finally:
-    # Always clean up
-    misinformation_gymenv.close()
-```
+**Easy** (sigma=0.05): Signals are strongly discriminative and internally consistent. Misinformation posts have high virality, high sensationalism, low fact-check scores, and come from low-reliability accounts with recent creation dates and prior strikes. Real posts show the inverse pattern. Noise is minimal, so a threshold-based policy performs well.
 
-That's it! The `MisinformationGymEnv.from_docker_image()` method handles:
-- Starting the Docker container
-- Waiting for the server to be ready
-- Connecting to the environment
-- Container cleanup when you call `close()`
+**Medium** (sigma=0.15): Signal separation narrows and noise increases. Misinfo accounts have moderate histories and moderate follower counts; real accounts are less uniformly verified. Fact-check and sensationalism scores overlap between classes. The agent must weight multiple signals jointly rather than relying on any single feature.
 
-## Building the Docker Image
+**Hard** (sigma=0.08): Adversarial regime. Misinfo is posted from old, verified, high-follower accounts with clean strike records, producing near-perfect source reliability scores. Fact-check and sensationalism scores are deliberately ambiguous. The only reliable discriminators are virality (0.94 center for misinfo) and engagement velocity (0.91 center for misinfo), which spike anomalously relative to the credible-looking account profile. An agent that over-weights source reliability will fail systematically in this tier.
 
-Before using the environment, you need to build the Docker image:
+## Reproducible Episodes
+
+Passing a fixed integer seed to `PostGenerator` (e.g., `seed=42`) deterministically fixes the RNG state, so every call to `generate()` produces the same sequence of posts in the same order. This matters for evaluation: benchmarks and ablations must be comparable across runs and agent implementations, and reproducible seeds make it possible to construct held-out episode sets that cannot be memorized during training.
+
+## Quickstart
+
+Build the image:
 
 ```bash
-# From project root
 docker build -t misinformation_gym-env:latest -f server/Dockerfile .
 ```
 
-## Deploying to Hugging Face Spaces
-
-You can easily deploy your OpenEnv environment to Hugging Face Spaces using the `openenv push` command:
+Run the server:
 
 ```bash
-# From the environment directory (where openenv.yaml is located)
-openenv push
-
-# Or specify options
-openenv push --namespace my-org --private
+docker run --rm -p 8000:8000 misinformation_gym-env:latest
 ```
 
-The `openenv push` command will:
-1. Validate that the directory is an OpenEnv environment (checks for `openenv.yaml`)
-2. Prepare a custom build for Hugging Face Docker space (enables web interface)
-3. Upload to Hugging Face (ensuring you're logged in)
-
-### Prerequisites
-
-- Authenticate with Hugging Face: The command will prompt for login if not already authenticated
-
-### Options
-
-- `--directory`, `-d`: Directory containing the OpenEnv environment (defaults to current directory)
-- `--repo-id`, `-r`: Repository ID in format 'username/repo-name' (defaults to 'username/env-name' from openenv.yaml)
-- `--base-image`, `-b`: Base Docker image to use (overrides Dockerfile FROM)
-- `--private`: Deploy the space as private (default: public)
-
-### Examples
+Reset the environment:
 
 ```bash
-# Push to your personal namespace (defaults to username/env-name from openenv.yaml)
-openenv push
-
-# Push to a specific repository
-openenv push --repo-id my-org/my-env
-
-# Push with a custom base image
-openenv push --base-image ghcr.io/meta-pytorch/openenv-base:latest
-
-# Push as a private space
-openenv push --private
-
-# Combine options
-openenv push --repo-id my-org/my-env --base-image custom-base:latest --private
+curl -X POST http://localhost:8000/reset
 ```
 
-After deployment, your space will be available at:
-`https://huggingface.co/spaces/<repo-id>`
-
-The deployed space includes:
-- **Web Interface** at `/web` - Interactive UI for exploring the environment
-- **API Documentation** at `/docs` - Full OpenAPI/Swagger interface
-- **Health Check** at `/health` - Container health monitoring
-- **WebSocket** at `/ws` - Persistent session endpoint for low-latency interactions
-
-## Environment Details
-
-### Action
-**MisinformationGymAction**: Contains a single field
-- `message` (str) - The message to echo back
-
-### Observation
-**MisinformationGymObservation**: Contains the echo response and metadata
-- `echoed_message` (str) - The message echoed back
-- `message_length` (int) - Length of the message
-- `reward` (float) - Reward based on message length (length × 0.1)
-- `done` (bool) - Always False for echo environment
-- `metadata` (dict) - Additional info like step count
-
-### Reward
-The reward is calculated as: `message_length × 0.1`
-- "Hi" → reward: 0.2
-- "Hello, World!" → reward: 1.3
-- Empty message → reward: 0.0
-
-## Advanced Usage
-
-### Connecting to an Existing Server
-
-If you already have a Misinformation Gym environment server running, you can connect directly:
-
-```python
-from misinformation_gym import MisinformationGymEnv
-
-# Connect to existing server
-misinformation_gymenv = MisinformationGymEnv(base_url="<ENV_HTTP_URL_HERE>")
-
-# Use as normal
-result = misinformation_gymenv.reset()
-result = misinformation_gymenv.step(MisinformationGymAction(message="Hello!"))
-```
-
-Note: When connecting to an existing server, `misinformation_gymenv.close()` will NOT stop the server.
-
-### Using the Context Manager
-
-The client supports context manager usage for automatic connection management:
-
-```python
-from misinformation_gym import MisinformationGymAction, MisinformationGymEnv
-
-# Connect with context manager (auto-connects and closes)
-with MisinformationGymEnv(base_url="http://localhost:8000") as env:
-    result = env.reset()
-    print(f"Reset: {result.observation.echoed_message}")
-    # Multiple steps with low latency
-    for msg in ["Hello", "World", "!"]:
-        result = env.step(MisinformationGymAction(message=msg))
-        print(f"Echoed: {result.observation.echoed_message}")
-```
-
-The client uses WebSocket connections for:
-- **Lower latency**: No HTTP connection overhead per request
-- **Persistent session**: Server maintains your environment state
-- **Efficient for episodes**: Better for many sequential steps
-
-### Concurrent WebSocket Sessions
-
-The server supports multiple concurrent WebSocket connections. To enable this,
-modify `server/app.py` to use factory mode:
-
-```python
-# In server/app.py - use factory mode for concurrent sessions
-app = create_app(
-    MisinformationGymEnvironment,  # Pass class, not instance
-    MisinformationGymAction,
-    MisinformationGymObservation,
-    max_concurrent_envs=4,  # Allow 4 concurrent sessions
-)
-```
-
-Then multiple clients can connect simultaneously:
-
-```python
-from misinformation_gym import MisinformationGymAction, MisinformationGymEnv
-from concurrent.futures import ThreadPoolExecutor
-
-def run_episode(client_id: int):
-    with MisinformationGymEnv(base_url="http://localhost:8000") as env:
-        result = env.reset()
-        for i in range(10):
-            result = env.step(MisinformationGymAction(message=f"Client {client_id}, step {i}"))
-        return client_id, result.observation.message_length
-
-# Run 4 episodes concurrently
-with ThreadPoolExecutor(max_workers=4) as executor:
-    results = list(executor.map(run_episode, range(4)))
-```
-
-## Development & Testing
-
-### Direct Environment Testing
-
-Test the environment logic directly without starting the HTTP server:
+Take a step:
 
 ```bash
-# From the server directory
-python3 server/misinformation_gym_environment.py
+curl -X POST http://localhost:8000/step \
+  -H "Content-Type: application/json" \
+  -d '{"action": "remove"}'
 ```
 
-This verifies that:
-- Environment resets correctly
-- Step executes actions properly
-- State tracking works
-- Rewards are calculated correctly
-
-### Running Locally
-
-Run the server locally for development:
+Get current state:
 
 ```bash
-uvicorn server.app:app --reload
+curl http://localhost:8000/state
 ```
 
-## Project Structure
+## API Reference
 
-```
-misinformation_gym/
-├── .dockerignore         # Docker build exclusions
-├── __init__.py            # Module exports
-├── README.md              # This file
-├── openenv.yaml           # OpenEnv manifest
-├── pyproject.toml         # Project metadata and dependencies
-├── uv.lock                # Locked dependencies (generated)
-├── client.py              # MisinformationGymEnv client
-├── models.py              # Action and Observation models
-└── server/
-    ├── __init__.py        # Server module exports
-    ├── misinformation_gym_environment.py  # Core environment logic
-    ├── app.py             # FastAPI application (HTTP + WebSocket endpoints)
-    └── Dockerfile         # Container image definition
-```
+### `POST /reset`
+Starts a new episode. Initializes a fresh `PostGenerator` with a random seed, resets all counters, and returns the first post observation.
+
+- **Parameters:** none
+- **Response:** `MisinformationGymObservation`
+
+### `POST /step`
+Submits a moderation action for the current post, computes the reward, advances to the next post, and returns the result.
+
+- **Parameters (JSON body):** `action` — one of `pass`, `flag`, `label`, `remove`
+- **Response:** `MisinformationGymObservation` (includes `reward` and `done` fields; `post_id` is `"DONE"` on the final step)
+
+### `GET /state`
+Returns metadata about the current session without advancing the episode.
+
+- **Parameters:** none
+- **Response:** `State` — contains `episode_id` (str) and `step_count` (int)
+
+### `GET /health`
+Container health check endpoint used by Docker and load balancers.
+
+- **Parameters:** none
+- **Response:** `{"status": "ok"}`
