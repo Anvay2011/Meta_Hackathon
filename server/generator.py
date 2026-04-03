@@ -12,18 +12,18 @@ CATEGORY_MISINFO_RATES = {
 SIGNAL_CENTERS = {
     "easy": {
         "misinfo": {
-            "virality": 0.75,
+            "virality": 0.78,
             "fact_check": 0.20,
-            "sensationalism": 0.78,
-            "engagement_velocity": 0.72,
+            "sensationalism": 0.72,
+            "engagement_velocity": 0.75,
         },
         "real": {
-            "virality": 0.35,
-            "fact_check": 0.75,
-            "sensationalism": 0.22,
-            "engagement_velocity": 0.35,
+            "virality": 0.38,
+            "fact_check": 0.72,
+            "sensationalism": 0.28,
+            "engagement_velocity": 0.40,
         },
-        "sigma": 0.15,
+        "sigma": 0.12,
     },
     "medium": {
         "misinfo": {
