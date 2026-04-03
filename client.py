@@ -6,7 +6,10 @@ from openenv.core import EnvClient
 from openenv.core.client_types import StepResult
 from openenv.core.env_server.types import State
 
-from .models import MisinformationGymAction, MisinformationGymObservation
+try:
+    from .models import MisinformationGymAction, MisinformationGymObservation
+except ImportError:
+    from models import MisinformationGymAction, MisinformationGymObservation
 
 
 class MisinformationGymEnv(

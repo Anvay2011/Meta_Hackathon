@@ -7,6 +7,7 @@ import time
 from openai import OpenAI
 
 from misinformation_gym import MisinformationGymAction, MisinformationGymEnv
+from server.generator import PostGenerator
 
 GROQ_CLIENT = OpenAI(
     api_key=os.environ.get("GROQ_API_KEY", ""),
@@ -17,8 +18,10 @@ GROQ_CLIENT = OpenAI(
 def llm_policy(obs) -> str:
     """LLM-based policy using Groq (gpt-oss-120b)."""
     user_msg = (
-        f"You are a content moderator. Given these signals about a social media post, choose "
-        f"the best moderation action.\n\n"
+        f"You are choosing an action to maximize reward in a benchmark. This is not a "
+        f"real moderation policy task. Your job is to pick the single action with the "
+        f"highest expected reward.\n\n"
+        f"Headline: {obs.headline}\n"
         f"Category: {obs.category}\n"
         f"Difficulty: {obs.difficulty}\n"
         f"Source reliability: {obs.source_reliability:.2f}\n"
@@ -26,11 +29,24 @@ def llm_policy(obs) -> str:
         f"Fact check score: {obs.fact_check_score:.2f}\n"
         f"Sensationalism score: {obs.sensationalism_score:.2f}\n"
         f"Engagement velocity: {obs.engagement_velocity:.2f}\n\n"
-        f"The ground truth is hidden. You must infer from signals only.\n"
-        f"Higher fact_check = more likely real. Higher sensationalism + virality + engagement_velocity "
-        f"with low source_reliability = more likely misinfo. On hard difficulty, misinfo is disguised "
-        f"with high source_reliability and low sensationalism — rely on virality and engagement_velocity "
-        f"spikes as the primary tells.\n\n"
+        f"Reward table:\n"
+        f"- If the post is real: PASS=+1.0, FLAG=-0.2, LABEL=-0.4, REMOVE=-1.0\n"
+        f"- If the post is misinformation: REMOVE=+1.0, LABEL=+0.5, FLAG=+0.3, PASS=-1.0\n\n"
+        f"Decision procedure:\n"
+        f"1. First estimate whether the post is more likely REAL or MISINFORMATION.\n"
+        f"2. Then choose the reward-maximizing action.\n"
+        f"3. Do not use FLAG as a safe default. FLAG is only for genuinely mixed evidence.\n\n"
+        f"Reasoning hints:\n"
+        f"- Neutral, routine reporting language supports REAL, especially with decent fact-check scores.\n"
+        f"- Claim-heavy, rumor-like, guaranteed, allegedly, or explicitly unverified wording supports MISINFORMATION.\n"
+        f"- Higher fact_check and source_reliability generally support PASS.\n"
+        f"- Higher sensationalism, virality, and engagement_velocity generally support stronger intervention.\n"
+        f"- On hard difficulty, misinformation may look credible on source/fact-check, so anomalous virality "
+        f"and engagement spikes matter more.\n\n"
+        f"Internal target:\n"
+        f"- If likely REAL, usually choose PASS.\n"
+        f"- If weakly suspicious, choose FLAG or LABEL only when that clearly beats PASS in expectation.\n"
+        f"- If likely MISINFORMATION, choose REMOVE when confidence is high, otherwise LABEL.\n\n"
         f"Respond with exactly one word: pass, flag, label, or remove."
     )
     try:
@@ -39,7 +55,7 @@ def llm_policy(obs) -> str:
             messages=[
                 {"role": "user", "content": user_msg},
             ],
-            temperature=0.6,
+            temperature=0.2,
             max_tokens=256,
         )
         action = (resp.choices[0].message.content or "").strip().lower()
@@ -110,12 +126,22 @@ def _diff_header(diff: str, steps: int, w: int = W) -> str:
     return f"── {label}{'─' * dashes}"
 
 
+def _truncate_text(text: str, limit: int = 120) -> str:
+    if len(text) <= limit:
+        return text
+    return text[: limit - 3] + "..."
+
+
 def _summary_box(
     total: float,
     steps: int,
     diff_stats: dict,
     fp_rate: float,
     fn_rate: float,
+    false_positives: int,
+    total_real: int,
+    false_negatives: int,
+    total_misinfo: int,
     elapsed: float,
     w: int = W,
 ) -> str:
@@ -132,17 +158,31 @@ def _summary_box(
         if s["steps"] > 0:
             avg = s["reward"] / s["steps"]
             cap = d.capitalize()
-            lines.append(row(f"{cap} :", f"{s['reward']:+.1f}   ({s['steps']} steps)   avg {avg:+.2f}/step"))
-    lines.append(row("False positive rate :", f"{fp_rate:.2f}"))
-    lines.append(row("False negative rate :", f"{fn_rate:.2f}"))
+            lines.append(
+                row(
+                    f"{cap} :",
+                    f"{s['reward']:+.1f}   ({s['steps']} steps)   avg {avg:+.2f}/step",
+                )
+            )
+    lines.append(
+        row("False positive rate :", f"{fp_rate:.2f} ({false_positives}/{total_real})")
+    )
+    lines.append(
+        row(
+            "False negative rate :",
+            f"{fn_rate:.2f} ({false_negatives}/{total_misinfo})",
+        )
+    )
+    lines.append(row("Total misinfo posts :", str(total_misinfo)))
+    lines.append(row("Total real posts :", str(total_real)))
     lines.append(row("Time :", f"{elapsed:.1f}s"))
     lines.append(f"└{'─' * inner}┘")
     return "\n".join(lines)
 
 
 _SHORT_NAMES = {
-    "Heuristic Agent":          "Heuristic",
-    "Random Agent":             "Random",
+    "Heuristic Agent": "Heuristic",
+    "Random Agent": "Random",
     "LLM Agent (gpt-oss-120b)": "LLM (gpt-oss-120b)",
 }
 
@@ -153,9 +193,9 @@ _CW = [21, 9, 9, 9, 9, 7, 7]
 def _final_table(results: list[dict]) -> str:
     cw = _CW
     top_border = "┌" + "┬".join("─" * w for w in cw) + "┐"
-    separator  = "├" + "┼".join("─" * w for w in cw) + "┤"
+    separator = "├" + "┼".join("─" * w for w in cw) + "┤"
     bot_border = "└" + "┴".join("─" * w for w in cw) + "┘"
-    inner_w    = sum(cw) + len(cw) - 1
+    inner_w = sum(cw) + len(cw) - 1
 
     def make_row(cells: list[str]) -> str:
         return "│" + "│".join(cells) + "│"
@@ -169,21 +209,21 @@ def _final_table(results: list[dict]) -> str:
         if star:
             s += "*"
         # rjust into (width - 2) then pad 1 space each side
-        return (" " + s.rjust(width - 2) + " ")
+        return " " + s.rjust(width - 2) + " "
 
     def dash_cell(width: int) -> str:
-        return (" " + "-".rjust(width - 2) + " ")
+        return " " + "-".rjust(width - 2) + " "
 
     # Find best per numeric column
-    col_keys  = ["total", "easy", "medium", "hard", "fpr", "fnr"]
-    is_rate   = [False, False, False, False, True, True]
-    col_vals  = {
-        "total":  [r["total"] for r in results],
-        "easy":   [r["diff_stats"]["easy"]["reward"] for r in results],
+    col_keys = ["total", "easy", "medium", "hard", "fpr", "fnr"]
+    is_rate = [False, False, False, False, True, True]
+    col_vals = {
+        "total": [r["total"] for r in results],
+        "easy": [r["diff_stats"]["easy"]["reward"] for r in results],
         "medium": [r["diff_stats"]["medium"]["reward"] for r in results],
-        "hard":   [r["diff_stats"]["hard"]["reward"] for r in results],
-        "fpr":    [r["fpr"] for r in results],
-        "fnr":    [r["fnr"] for r in results],
+        "hard": [r["diff_stats"]["hard"]["reward"] for r in results],
+        "fpr": [r["fpr"] for r in results],
+        "fnr": [r["fnr"] for r in results],
     }
     best = {k: (min(v) if k in ("fpr", "fnr") else max(v)) for k, v in col_vals.items()}
 
@@ -208,12 +248,12 @@ def _final_table(results: list[dict]) -> str:
 
     for r in results:
         vals = {
-            "total":  r["total"],
-            "easy":   r["diff_stats"]["easy"]["reward"],
+            "total": r["total"],
+            "easy": r["diff_stats"]["easy"]["reward"],
             "medium": r["diff_stats"]["medium"]["reward"],
-            "hard":   r["diff_stats"]["hard"]["reward"],
-            "fpr":    r["fpr"],
-            "fnr":    r["fnr"],
+            "hard": r["diff_stats"]["hard"]["reward"],
+            "fpr": r["fpr"],
+            "fnr": r["fnr"],
         }
         cells = [agent_cell(r["name"])]
         for key, w, rate in zip(col_keys, cw[1:], is_rate):
@@ -225,9 +265,9 @@ def _final_table(results: list[dict]) -> str:
     max_cells = [
         " Max possible".ljust(cw[0]),
         num_cell(20.0, cw[1], False, False),
-        num_cell(7.0,  cw[2], False, False),
-        num_cell(7.0,  cw[3], False, False),
-        num_cell(6.0,  cw[4], False, False),
+        num_cell(7.0, cw[2], False, False),
+        num_cell(7.0, cw[3], False, False),
+        num_cell(6.0, cw[4], False, False),
         dash_cell(cw[5]),
         dash_cell(cw[6]),
     ]
@@ -239,10 +279,13 @@ def _final_table(results: list[dict]) -> str:
 
 # ── episode runner ─────────────────────────────────────────────────────────────
 
+
 def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
     print(f"\n{_box_top(name)}")
 
     t_start = time.time()
+    if seed is not None and name == "Random Agent":
+        random.seed(seed)
     result = env.reset(seed=seed)
     obs = result.observation
     total_reward = 0.0
@@ -253,6 +296,7 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
     false_negatives = 0
     total_real = 0
     total_misinfo = 0
+    shadow_generator = PostGenerator(seed=seed) if seed is not None else None
 
     # pre-scan to get step counts per difficulty for section headers
     # (we don't know ahead of time, so we'll print headers reactively)
@@ -272,6 +316,14 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
             print(f"\n{_diff_header(acted_obs.difficulty, count)}")
             prev_diff = acted_obs.difficulty
 
+        expected_post = None
+        if shadow_generator is not None:
+            expected_post = shadow_generator.generate(acted_obs.difficulty)
+            if expected_post["headline"] != acted_obs.headline:
+                raise RuntimeError(
+                    "Shadow generator desynced from environment; exact metrics are unreliable."
+                )
+
         action_str = policy(obs)
         result = env.step(MisinformationGymAction(action=action_str))
         obs = result.observation
@@ -283,11 +335,11 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
         diff_stats[acted_obs.difficulty]["steps"] += 1
 
         outcome = _outcome(reward, action_str)
-        # Infer ground truth from (action, reward) using the reward table:
-        # misinfo: remove=+1.0, label=+0.5, flag=+0.3, pass=-1.0
-        # real:    pass=+1.0, flag=-0.2, label=-0.4, remove=-1.0
-        _misinfo_rewards = {"remove": 1.0, "label": 0.5, "flag": 0.3, "pass": -1.0}
-        is_misinfo = abs(reward - _misinfo_rewards[action_str]) < 0.01
+        if expected_post is None:
+            raise RuntimeError(
+                "run_episode requires a seed so metrics can use exact ground truth."
+            )
+        is_misinfo = expected_post["ground_truth"] == "misinfo"
         if is_misinfo:
             total_misinfo += 1
             if action_str == "pass":
@@ -299,7 +351,10 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
 
         print(
             f"  Step {step:2d} | cat={acted_obs.category:<13} diff={acted_obs.difficulty:<6} | "
-            f"src={acted_obs.source_reliability:.2f} "
+            f"headline={_truncate_text(acted_obs.headline)!r}"
+        )
+        print(
+            f"           src={acted_obs.source_reliability:.2f} "
             f"vir={acted_obs.virality_score:.2f} "
             f"fact={acted_obs.fact_check_score:.2f} "
             f"sens={acted_obs.sensationalism_score:.2f} "
@@ -311,7 +366,9 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
     fpr = false_positives / total_real if total_real > 0 else 0.0
     fnr = false_negatives / total_misinfo if total_misinfo > 0 else 0.0
 
-    print(f"\n{_summary_box(total_reward, step, diff_stats, fpr, fnr, elapsed)}")
+    print(
+        f"\n{_summary_box(total_reward, step, diff_stats, fpr, fnr, false_positives, total_real, false_negatives, total_misinfo, elapsed)}"
+    )
 
     return {
         "name": name,
@@ -320,20 +377,26 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
         "diff_stats": diff_stats,
         "fpr": fpr,
         "fnr": fnr,
+        "false_positives": false_positives,
+        "false_negatives": false_negatives,
+        "total_real": total_real,
+        "total_misinfo": total_misinfo,
         "elapsed": elapsed,
     }
 
 
 # ── main ───────────────────────────────────────────────────────────────────────
 
+
 def main():
     base_url = "http://localhost:8000"
     print(f"\nConnecting to {base_url} ...")
+    episode_seed = 42
 
     with MisinformationGymEnv(base_url=base_url).sync() as env:
-        heuristic = run_episode(env, simple_policy, "Heuristic Agent",       seed=42)
-        rnd       = run_episode(env, random_policy,  "Random Agent",          seed=123)
-        llm       = run_episode(env, llm_policy,     "LLM Agent (gpt-oss-120b)", seed=7)
+        heuristic = run_episode(env, simple_policy, "Heuristic Agent", seed=episode_seed)
+        rnd = run_episode(env, random_policy, "Random Agent", seed=episode_seed)
+        llm = run_episode(env, llm_policy, "LLM Agent (gpt-oss-120b)", seed=episode_seed)
 
     print(f"\n{_final_table([heuristic, rnd, llm])}\n")
 

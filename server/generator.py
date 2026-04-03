@@ -27,43 +27,194 @@ SIGNAL_CENTERS = {
     },
     "medium": {
         "misinfo": {
-            "virality": 0.58,
-            "fact_check": 0.42,
-            "sensationalism": 0.56,
-            "engagement_velocity": 0.57,
+            "virality": 0.61,
+            "fact_check": 0.38,
+            "sensationalism": 0.59,
+            "engagement_velocity": 0.60,
         },
         "real": {
-            "virality": 0.47,
-            "fact_check": 0.56,
-            "sensationalism": 0.44,
-            "engagement_velocity": 0.45,
+            "virality": 0.43,
+            "fact_check": 0.62,
+            "sensationalism": 0.34,
+            "engagement_velocity": 0.42,
         },
-        "sigma": 0.18,
+        "sigma": 0.15,
     },
     "hard": {
-        # Key design: no single signal reliably separates misinfo from real.
-        # Misinfo has HIGH source_reliability and fact_check (looks credible)
-        # but the *combination* of elevated virality + engagement_velocity
-        # with moderate sensationalism is the tell — only cross-signal reasoning
-        # catches it.  Individual signals heavily overlap with real.
+        # Hard is defined by cross-signal interaction. Individual signals are
+        # intentionally misleading in isolation.
         "misinfo": {
-            "virality": 0.58,
-            "fact_check": 0.55,
-            "sensationalism": 0.45,
-            "engagement_velocity": 0.57,
+            "virality": 0.86,
+            "fact_check": 0.58,
+            "sensationalism": 0.34,
+            "engagement_velocity": 0.86,
         },
         "real": {
-            "virality": 0.50,
-            "fact_check": 0.55,
-            "sensationalism": 0.42,
-            "engagement_velocity": 0.48,
+            "virality": 0.66,
+            "fact_check": 0.59,
+            "sensationalism": 0.44,
+            "engagement_velocity": 0.64,
         },
-        "sigma": 0.18,
+        "sigma": 0.12,
     },
 }
 
-# ~50% of hard posts are adversarial: high-credibility misinfo or suspicious-looking real
-ADVERSARIAL_RATE = 0.50
+# Hard needs a meaningful adversarial slice so threshold heuristics sometimes
+# pass credible-looking misinformation.
+ADVERSARIAL_RATE = 0.30
+
+HARD_ADVERSARIAL_CENTERS = {
+    # Credible-looking misinformation: two signals still look safe, but the
+    # spread pattern and tone are suspicious enough that a reasoning policy can
+    # recover. Hard should be mixed, not uniformly credible.
+    "misinfo": {
+        "virality": 0.81,
+        "fact_check": 0.65,
+        "sensationalism": 0.36,
+        "engagement_velocity": 0.83,
+    },
+    # Real content with isolated suspicious cues. It should look noisy, not
+    # obviously worse than the corresponding misinfo sample on every axis.
+    "real": {
+        "virality": 0.82,
+        "fact_check": 0.56,
+        "sensationalism": 0.47,
+        "engagement_velocity": 0.78,
+    },
+}
+
+HEADLINES = {
+    "health": {
+        "misinfo": {
+            "sensational": [
+                "Doctors won't say it, but this common food is causing cancer",
+                "Parents are sharing claims that vaccines alter your DNA",
+                "Viral posts insist a kitchen remedy works better than prescriptions",
+            ],
+            "neutral": [
+                "Posts question whether a household remedy can replace prescription treatment",
+                "Online claims suggest some vaccines alter DNA despite limited evidence",
+                "Users are circulating unverified advice about a common food and cancer risk",
+            ],
+        },
+        "real": {
+            "sensational": [
+                "Flu cases are rising again, health officials warn",
+                "Updated vaccine guidance for older adults is drawing attention online",
+                "A new wellness study is going viral, but researchers urge caution",
+            ],
+            "neutral": [
+                "Health agencies updated vaccine guidance for older adults",
+                "Researchers found mixed evidence on a popular wellness trend",
+                "Public health officials reported a seasonal virus uptick in several regions",
+            ],
+        },
+    },
+    "politics": {
+        "misinfo": {
+            "sensational": [
+                "Viral posts claim election results were manipulated behind the scenes",
+                "Leaked memo allegedly exposes a hidden political plot",
+                "Users say officials quietly changed voting rules overnight",
+            ],
+            "neutral": [
+                "Online claims question whether election results were manipulated",
+                "Posts are circulating an alleged memo about a hidden political plot",
+                "Users are sharing unverified claims about last-minute voting rule changes",
+            ],
+        },
+        "real": {
+            "sensational": [
+                "Tax cut proposal sparks a fresh wave of political debate",
+                "New context on a disputed public statement is spreading quickly online",
+                "Budget talks are heating up as lawmakers race toward a compromise",
+            ],
+            "neutral": [
+                "Lawmakers are debating a late-stage budget compromise",
+                "Officials released more context on a disputed public statement",
+                "A new policy proposal would reduce some taxes",
+            ],
+        },
+    },
+    "finance": {
+        "misinfo": {
+            "sensational": [
+                "Traders are warning that the stock market could crash next week",
+                "Viral posts claim banks are preparing to freeze withdrawals",
+                "Creators say one little-known asset is guaranteed to surge",
+            ],
+            "neutral": [
+                "Online posts are warning about a possible market crash next week",
+                "Users are circulating unverified claims about banks freezing withdrawals",
+                "Forums are promoting a little-known asset as a guaranteed winner",
+            ],
+        },
+        "real": {
+            "sensational": [
+                "Inflation cooled slightly, and markets are reacting fast",
+                "A weaker outlook just sent markets lower",
+                "Bank fee review draws heavy attention from personal finance accounts",
+            ],
+            "neutral": [
+                "Inflation slowed slightly in the latest report",
+                "Markets fell after a weaker-than-expected forecast",
+                "Regulators announced a review of major bank fees",
+            ],
+        },
+    },
+    "disaster": {
+        "misinfo": {
+            "sensational": [
+                "Posts claim officials are hiding the real evacuation zone",
+                "A bigger disaster may be imminent, according to viral posts",
+                "Users say official casualty numbers are being covered up",
+            ],
+            "neutral": [
+                "Online claims allege the real evacuation zone is being withheld",
+                "Unverified posts warn that a larger disaster event is imminent",
+                "Users are circulating claims that official casualty counts are incomplete",
+            ],
+        },
+        "real": {
+            "sensational": [
+                "Flood warning spreads as officials urge residents to prepare",
+                "Localized evacuation order prompts a surge of online attention",
+                "Emergency crews say part of the affected area is now contained",
+            ],
+            "neutral": [
+                "Weather agencies warned residents to prepare for flooding",
+                "Officials issued a localized evacuation warning",
+                "Emergency crews contained part of the affected area",
+            ],
+        },
+    },
+    "entertainment": {
+        "misinfo": {
+            "sensational": [
+                "Fans claim a celebrity was secretly fired after an internal dispute",
+                "Viral backstage clip supposedly proves the public story is fake",
+                "Posts allege a major release was staged to manufacture hype",
+            ],
+            "neutral": [
+                "Online rumors claim a celebrity was quietly removed after an internal dispute",
+                "Users are sharing a backstage clip as supposed proof the public story is false",
+                "Posts are questioning whether a major release was staged for attention",
+            ],
+        },
+        "real": {
+            "sensational": [
+                "A delayed major release is setting off a wave of fan reactions",
+                "Fans are reacting to a confirmed cast change in an upcoming project",
+                "Festival lineup update is driving heavy debate across entertainment accounts",
+            ],
+            "neutral": [
+                "A major release was delayed by a few weeks",
+                "A cast change was confirmed for an upcoming project",
+                "A festival lineup update sparked online debate",
+            ],
+        },
+    },
+}
 
 
 class PostGenerator:
@@ -95,23 +246,35 @@ class PostGenerator:
         sigma = SIGNAL_CENTERS[difficulty]["sigma"]
 
         if adversarial:
-            # Flip the signal profile: misinfo gets real-looking signals and vice versa
-            anti_label = "real" if is_misinfo else "misinfo"
-            anti_centers = SIGNAL_CENTERS[difficulty][anti_label]
-            # Stronger blend on hard so individual signals are truly misleading
-            blend = 0.80 if difficulty == "hard" else 0.60
-            blended = {k: blend * anti_centers[k] + (1 - blend) * centers[k] for k in centers}
-            centers = blended
+            if difficulty == "hard":
+                centers = HARD_ADVERSARIAL_CENTERS[label]
+            else:
+                anti_label = "real" if is_misinfo else "misinfo"
+                anti_centers = SIGNAL_CENTERS[difficulty][anti_label]
+                centers = {
+                    k: 0.45 * anti_centers[k] + 0.55 * centers[k] for k in centers
+                }
+
+        virality_score = self._noise(centers["virality"], sigma)
+        fact_check_score = self._noise(centers["fact_check"], sigma)
+        sensationalism_score = self._noise(centers["sensationalism"], sigma)
+        engagement_velocity = self._noise(centers["engagement_velocity"], sigma)
+        headline = self._generate_text(
+            category=category,
+            label=label,
+            sensationalism_score=sensationalism_score,
+        )
 
         return {
             "post_id": self._random_uuid(),
             "ground_truth": label,
+            "headline": headline,
             "category": category,
             "source_reliability": source_reliability,
-            "virality_score": self._noise(centers["virality"], sigma),
-            "fact_check_score": self._noise(centers["fact_check"], sigma),
-            "sensationalism_score": self._noise(centers["sensationalism"], sigma),
-            "engagement_velocity": self._noise(centers["engagement_velocity"], sigma),
+            "virality_score": virality_score,
+            "fact_check_score": fact_check_score,
+            "sensationalism_score": sensationalism_score,
+            "engagement_velocity": engagement_velocity,
         }
 
     def _generate_account(
@@ -155,22 +318,24 @@ class PostGenerator:
         else:  # hard
             if adversarial:
                 if is_misinfo:
-                    # High-credibility source spreading misinfo
+                    # High-credibility source spreading misinfo, but not so
+                    # pristine that all account cues scream "real".
                     return {
-                        "account_age_days": r.randint(800, 3650),
-                        "historical_accuracy": round(r.uniform(0.65, 0.90), 4),
+                        "account_age_days": r.randint(600, 3200),
+                        "historical_accuracy": round(r.uniform(0.55, 0.82), 4),
                         "follower_count": r.randint(50000, 500000),
-                        "is_verified": True,
-                        "previous_strikes": 0,
+                        "is_verified": r.random() < 0.75,
+                        "previous_strikes": r.randint(0, 1),
                     }
                 else:
-                    # Legitimate post from sketchy-looking account
+                    # Legitimate post from a somewhat sketchy-looking account,
+                    # but not an extreme outlier on every credibility cue.
                     return {
-                        "account_age_days": r.randint(10, 180),
-                        "historical_accuracy": round(r.uniform(0.15, 0.40), 4),
-                        "follower_count": r.randint(50, 1000),
+                        "account_age_days": r.randint(45, 365),
+                        "historical_accuracy": round(r.uniform(0.28, 0.55), 4),
+                        "follower_count": r.randint(200, 4000),
                         "is_verified": False,
-                        "previous_strikes": r.randint(1, 3),
+                        "previous_strikes": r.randint(0, 2),
                     }
             else:
                 # Non-adversarial hard: nearly identical ranges so source_reliability
@@ -193,7 +358,9 @@ class PostGenerator:
                     }
 
     def _compute_reliability(self, account: dict) -> float:
-        follower_norm = min(log10(max(0, account["follower_count"]) + 1) / log10(500_001), 1.0)
+        follower_norm = min(
+            log10(max(0, account["follower_count"]) + 1) / log10(500_001), 1.0
+        )
         raw = (
             0.50 * account["historical_accuracy"]
             + 0.25 * min(account["account_age_days"] / 3650, 1.0)
@@ -206,3 +373,13 @@ class PostGenerator:
     def _noise(self, center: float, sigma: float) -> float:
         val = center + self.rng.gauss(0, sigma)
         return round(max(0.0, min(1.0, val)), 2)
+
+    def _generate_text(
+        self,
+        *,
+        category: str,
+        label: str,
+        sensationalism_score: float,
+    ) -> str:
+        style = "sensational" if sensationalism_score > 0.6 else "neutral"
+        return self.rng.choice(HEADLINES[category][label][style])

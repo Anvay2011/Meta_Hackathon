@@ -63,6 +63,7 @@ class MisinformationGymEnvironment(Environment):
     ) -> MisinformationGymObservation:
         return MisinformationGymObservation(
             post_id=post["post_id"],
+            headline=post["headline"],
             category=post["category"],
             source_reliability=post["source_reliability"],
             virality_score=post["virality_score"],
@@ -112,6 +113,7 @@ class MisinformationGymEnvironment(Environment):
             self._current_post = None
             return MisinformationGymObservation(
                 post_id="DONE",
+                headline="Episode complete",
                 category="entertainment",
                 source_reliability=0.0,
                 virality_score=0.0,

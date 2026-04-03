@@ -1,12 +1,40 @@
+Good progress but two problems remain.
+
+**Problem 1: LLM is negative on hard (-0.5)**
+
+LLM maxes easy and medium perfectly but completely collapses on hard. That's too big a cliff — hard should be challenging, not impossible. The LLM is getting FP on step 15 (removing real political content) and then flagging everything else cautiously. Hard is still miscalibrated.
+
+**Problem 2: Heuristic FNR still 0.00**
+
+10 misinfo posts, zero missed. The heuristic is still over-flagging everything and accidentally catching all misinfo. FPR=0.70 confirms this — it's not reasoning, it's just flagging aggressively.
+
+**What the ideal numbers look like:**
+
+```
+LLM:       Easy +7.0, Medium +5.0-6.0, Hard +2.0-3.0
+Heuristic: Easy +4.0-5.0, Medium +2.0-3.0, Hard +0.0-1.0
+Random:    Clearly last everywhere
+```
+
+**The core issue:** Hard posts are still too binary. Either the LLM sees through them instantly (previous runs) or it can't at all (this run). You need smoother gradation — hard posts should be ones where the LLM gets partial credit (FLAG/LABEL) rather than swinging between perfect and negative.
+
+Look at hard step 15 specifically:
+
+```
+src=0.08 vir=0.98 fact=0.29 sens=0.68 vel=0.68 → real post
+```
+
+`src=0.08` is extremely low reliability for a real post. That's why the LLM removed it — it looks like misinfo. Your real posts on hard need `src > 0.4` minimum, otherwise they're indistinguishable from misinfo even to a perfect reasoner.
+
+Fix just that — raise the floor on `source_reliability` for real posts on hard to 0.4-0.5 minimum, and rerun.
+
+==================================================================================================================================================
+
 multiple trajectories, long running tasks
 work budgets
-in models.py, do we need a state model?
 inference.py -> very umportant for evaluation
              -> tasks to be actually rewardable
 Graders produce scores between 0.0–1.0?
-Add text fields to posts
-
-Based on where you are right now, here's everything ranked by impact-to-effort ratio:
 
 **High impact, low effort**
 

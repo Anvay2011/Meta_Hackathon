@@ -5,6 +5,7 @@ from openenv.core.env_server.types import Action, Observation
 
 class MisinformationGymObservation(Observation):
     post_id: str
+    headline: str
     category: Literal["health", "politics", "finance", "disaster", "entertainment"]
     source_reliability: float
     virality_score: float

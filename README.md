@@ -33,6 +33,17 @@ Specifically:
 
 The sharper framing: MisinformationGym is not asking the agent to detect misinformation. It is asking the agent to make good moderation decisions despite uncertainty — which is a reasoning and judgment problem, not a classification problem. That distinction is why this environment is interesting for RL research.
 
+## Observation Fields
+
+| Field | What it represents | Range / Type |
+|---|---|---|
+| `headline` | Synthetic template-generated post text correlated with category and style signals, but not a real dataset sample | string |
+| `source_reliability` | Composite credibility score of the posting account, derived from account age, historical accuracy, follower count, verification status, and prior strikes | [0.0, 1.0] |
+| `virality_score` | Normalized measure of how rapidly the post is spreading relative to baseline traffic | [0.0, 1.0] |
+| `fact_check_score` | Estimated alignment with verified fact-check databases; higher means more consistent with established facts | [0.0, 1.0] |
+| `sensationalism_score` | Linguistic and structural indicators of emotionally charged or exaggerated framing | [0.0, 1.0] |
+| `engagement_velocity` | Rate of reactions, shares, and comments in the first observation window | [0.0, 1.0] |
+
 ## The 5 Signals
 
 | Signal | What it represents | Range |
@@ -62,11 +73,11 @@ The sharper framing: MisinformationGym is not asking the agent to detect misinfo
 
 ## Difficulty Tiers
 
-**Easy** (sigma=0.05): Signals are strongly discriminative and internally consistent. Misinformation posts have high virality, high sensationalism, low fact-check scores, and come from low-reliability accounts with recent creation dates and prior strikes. Real posts show the inverse pattern. Noise is minimal, so a threshold-based policy performs well.
+**Easy** (sigma=0.15): Signals are strongly discriminative and internally consistent. Misinformation posts have high virality, high sensationalism, low fact-check scores, and come from low-reliability accounts with recent creation dates and prior strikes. Real posts show the inverse pattern. A threshold-based policy performs well here.
 
-**Medium** (sigma=0.15): Signal separation narrows and noise increases. Misinfo accounts have moderate histories and moderate follower counts; real accounts are less uniformly verified. Fact-check and sensationalism scores overlap between classes. The agent must weight multiple signals jointly rather than relying on any single feature.
+**Medium** (sigma=0.15): Signal separation narrows and mild adversarial mixing is introduced. Real posts are usually more boring and better supported, while misinformation remains somewhat more sensational and less fact-aligned, but no single numeric threshold cleanly separates the classes. The agent benefits from combining headline semantics with the numeric cues.
 
-**Hard** (sigma=0.08): Adversarial regime. Misinfo is posted from old, verified, high-follower accounts with clean strike records, producing near-perfect source reliability scores. Fact-check and sensationalism scores are deliberately ambiguous. The only reliable discriminators are virality (0.94 center for misinfo) and engagement velocity (0.91 center for misinfo), which spike anomalously relative to the credible-looking account profile. An agent that over-weights source reliability will fail systematically in this tier.
+**Hard** (sigma=0.12): Adversarial regime. There are two hard sub-modes: credible-looking misinformation and suspicious-looking real content. In the adversarial misinformation mode, `source_reliability` and `fact_check_score` can both look safe while only the joint pattern of elevated virality plus elevated engagement velocity remains informative. In the adversarial real mode, at least one signal looks bad in isolation, so single-threshold heuristics overreact. The intended discriminator is the full 5-signal combination rather than any one feature alone.
 
 ## Reproducible Episodes
 
