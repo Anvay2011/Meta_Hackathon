@@ -40,7 +40,7 @@ class MisinformationGymEnvironment(Environment):
             seed = random.randint(0, 2**32 - 1)
         self._seed_rng = random.Random(seed)
         self._state = State(episode_id=str(uuid4()), step_count=0)
-        self._max_steps = 50
+        self._max_steps = 20
         self._total_reward = 0.0
         self._false_positives = 0
         self._false_negatives = 0

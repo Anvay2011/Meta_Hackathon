@@ -1,5 +1,4 @@
 import random
-import uuid
 from math import log10
 
 CATEGORY_MISINFO_RATES = {
@@ -66,7 +65,18 @@ class PostGenerator:
     def __init__(self, seed: int = 42):
         self.rng = random.Random(seed)
 
+    def _random_uuid(self) -> str:
+        return "%08x-%04x-%04x-%04x-%012x" % (
+            self.rng.getrandbits(32),
+            self.rng.getrandbits(16),
+            self.rng.getrandbits(16),
+            self.rng.getrandbits(16),
+            self.rng.getrandbits(48),
+        )
+
     def generate(self, difficulty: str) -> dict:
+        if difficulty not in SIGNAL_CENTERS:
+            raise ValueError(f"Unknown difficulty: {difficulty!r}")
         category = self.rng.choice(list(CATEGORY_MISINFO_RATES.keys()))
         is_misinfo = self.rng.random() < CATEGORY_MISINFO_RATES[category]
         adversarial = difficulty == "hard" and self.rng.random() < ADVERSARIAL_RATE
@@ -86,7 +96,7 @@ class PostGenerator:
             centers = blended
 
         return {
-            "post_id": str(uuid.uuid4()),
+            "post_id": self._random_uuid(),
             "ground_truth": label,
             "category": category,
             "source_reliability": source_reliability,
@@ -174,13 +184,14 @@ class PostGenerator:
                     }
 
     def _compute_reliability(self, account: dict) -> float:
+        follower_norm = min(log10(max(0, account["follower_count"]) + 1) / log10(500_001), 1.0)
         raw = (
             0.50 * account["historical_accuracy"]
             + 0.25 * min(account["account_age_days"] / 3650, 1.0)
-            + min(log10(account["follower_count"] + 1) / 7, 0.10)
+            + 0.10 * follower_norm
             + (0.10 if account["is_verified"] else 0.0)
-            - account["previous_strikes"] * 0.15
-            + self.rng.gauss(0, 0.15)
+            - 0.15 * account["previous_strikes"]
+            + self.rng.gauss(0, 0.10)
         )
         return round(max(0.0, min(1.0, raw)), 2)
 
