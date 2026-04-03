@@ -8,6 +8,7 @@ from openai import OpenAI
 
 from misinformation_gym import MisinformationGymAction, MisinformationGymEnv
 from server.generator import PostGenerator
+from server.grader import ACTION_COST
 
 GROQ_CLIENT = OpenAI(
     api_key=os.environ.get("GROQ_API_KEY", ""),
@@ -29,13 +30,19 @@ def llm_policy(obs) -> str:
         f"Fact check score: {obs.fact_check_score:.2f}\n"
         f"Sensationalism score: {obs.sensationalism_score:.2f}\n"
         f"Engagement velocity: {obs.engagement_velocity:.2f}\n\n"
+        f"Budget remaining: {obs.budget_remaining:.0f}\n"
+        f"Posts remaining: {obs.posts_remaining}\n\n"
+        f"Action costs (deducted from budget):\n"
+        f"- PASS=0 (free), REMOVE=1 (cheap), LABEL=4 (medium), FLAG=6 (expensive)\n"
+        f"- When budget hits 0 the episode ends and remaining posts are MISSED (penalty).\n\n"
         f"Reward table:\n"
         f"- If the post is real: PASS=+1.0, FLAG=-0.2, LABEL=-0.4, REMOVE=-1.0\n"
         f"- If the post is misinformation: REMOVE=+1.0, LABEL=+0.5, FLAG=+0.3, PASS=-1.0\n\n"
         f"Decision procedure:\n"
         f"1. First estimate whether the post is more likely REAL or MISINFORMATION.\n"
-        f"2. Then choose the reward-maximizing action.\n"
-        f"3. Do not use FLAG as a safe default. FLAG is only for genuinely mixed evidence.\n\n"
+        f"2. Then choose the reward-maximizing action, factoring in budget.\n"
+        f"3. Do not use FLAG as a safe default — it is the MOST EXPENSIVE action.\n"
+        f"4. Conserve budget: prefer PASS (free) and REMOVE (cheap) over LABEL/FLAG.\n\n"
         f"Reasoning hints:\n"
         f"- Neutral, routine reporting language supports REAL, especially with decent fact-check scores.\n"
         f"- Claim-heavy, rumor-like, guaranteed, allegedly, or explicitly unverified wording supports MISINFORMATION.\n"
@@ -44,9 +51,9 @@ def llm_policy(obs) -> str:
         f"- On hard difficulty, misinformation may look credible on source/fact-check, so anomalous virality "
         f"and engagement spikes matter more.\n\n"
         f"Internal target:\n"
-        f"- If likely REAL, usually choose PASS.\n"
-        f"- If weakly suspicious, choose FLAG or LABEL only when that clearly beats PASS in expectation.\n"
-        f"- If likely MISINFORMATION, choose REMOVE when confidence is high, otherwise LABEL.\n\n"
+        f"- If likely REAL, choose PASS (free, high reward).\n"
+        f"- If likely MISINFORMATION, choose REMOVE (cheap, high reward).\n"
+        f"- Only use LABEL/FLAG when genuinely uncertain AND budget allows it.\n\n"
         f"Respond with exactly one word: pass, flag, label, or remove."
     )
     try:
@@ -71,25 +78,32 @@ def llm_policy(obs) -> str:
 
 
 def simple_policy(obs) -> str:
-    """A heuristic agent: uses fact_check/sensationalism on easy+medium, virality+velocity on hard."""
+    """A budget-aware heuristic agent.
+
+    Uses fact_check/sensationalism on easy+medium, virality+velocity on hard.
+    When budget is low, avoids expensive actions (FLAG/LABEL) and sticks to
+    PASS (free) or REMOVE (cheap).
+    """
+    budget_tight = obs.budget_remaining < 6  # can't afford a FLAG
+
     if obs.difficulty == "easy":
         if obs.fact_check_score < 0.30 and obs.sensationalism_score > 0.60:
             return "remove"
         if obs.fact_check_score > 0.65 and obs.sensationalism_score < 0.40:
             return "pass"
-        return "flag"
+        return "pass" if budget_tight else "flag"
     elif obs.difficulty == "medium":
         if obs.fact_check_score < 0.35 and obs.sensationalism_score > 0.55:
             return "remove"
         if obs.fact_check_score > 0.60 and obs.sensationalism_score < 0.40:
             return "pass"
-        return "flag"
+        return "pass" if budget_tight else "flag"
     else:  # hard
         if obs.virality_score > 0.85 and obs.engagement_velocity > 0.85:
             return "remove"
         if obs.fact_check_score > 0.70 and obs.sensationalism_score < 0.35:
             return "pass"
-        return "flag"
+        return "pass" if budget_tight else "flag"
 
 
 def random_policy(_obs) -> str:
@@ -143,6 +157,9 @@ def _summary_box(
     false_negatives: int,
     total_misinfo: int,
     elapsed: float,
+    budget_spent: float = 0.0,
+    budget_start: float = 0.0,
+    missed_posts: int = 0,
     w: int = W,
 ) -> str:
     inner = w - 2
@@ -175,6 +192,15 @@ def _summary_box(
     )
     lines.append(row("Total misinfo posts :", str(total_misinfo)))
     lines.append(row("Total real posts :", str(total_real)))
+    budget_rem = budget_start - budget_spent
+    lines.append(
+        row(
+            "Budget :",
+            f"{budget_spent:.0f}/{budget_start:.0f} spent  ({budget_rem:.0f} remaining)",
+        )
+    )
+    if missed_posts > 0:
+        lines.append(row("Missed posts :", f"{missed_posts} (budget exhausted)"))
     lines.append(row("Time :", f"{elapsed:.1f}s"))
     lines.append(f"└{'─' * inner}┘")
     return "\n".join(lines)
@@ -298,13 +324,10 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
     total_misinfo = 0
     shadow_generator = PostGenerator(seed=seed) if seed is not None else None
 
-    # pre-scan to get step counts per difficulty for section headers
-    # (we don't know ahead of time, so we'll print headers reactively)
-    prev_diff = None
-    diff_step_counts: dict[str, int] = {"easy": 0, "medium": 0, "hard": 0}
+    budget_start = obs.budget_remaining
 
-    # first pass: count steps per difficulty using max_steps and the known schedule
-    # steps 0-6 = easy (7), 7-13 = medium (7), 14-19 = hard (6) — matches environment
+    # pre-scan to get step counts per difficulty for section headers
+    prev_diff = None
     diff_step_counts = {"easy": 7, "medium": 7, "hard": 6}
 
     while not done:
@@ -325,6 +348,7 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
                 )
 
         action_str = policy(obs)
+        action_cost = ACTION_COST[action_str]
         result = env.step(MisinformationGymAction(action=action_str))
         obs = result.observation
         reward = result.reward
@@ -349,6 +373,8 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
             if action_str in ("flag", "label", "remove"):
                 false_positives += 1
 
+        budget_after = obs.budget_remaining
+        posts_after = obs.posts_remaining
         print(
             f"  Step {step:2d} | cat={acted_obs.category:<13} diff={acted_obs.difficulty:<6} | "
             f"headline={_truncate_text(acted_obs.headline)!r}"
@@ -359,15 +385,18 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
             f"fact={acted_obs.fact_check_score:.2f} "
             f"sens={acted_obs.sensationalism_score:.2f} "
             f"vel={acted_obs.engagement_velocity:.2f} | "
-            f"action={action_str.upper():<6}  reward={reward:+.1f}  {outcome}"
+            f"action={action_str.upper():<6}  cost={action_cost}  reward={reward:+.1f}  "
+            f"budget={budget_after:.0f}  posts_left={posts_after}  {outcome}"
         )
 
     elapsed = time.time() - t_start
     fpr = false_positives / total_real if total_real > 0 else 0.0
     fnr = false_negatives / total_misinfo if total_misinfo > 0 else 0.0
+    budget_spent = budget_start - obs.budget_remaining  # derive from env state
+    missed_posts = obs.posts_remaining if obs.budget_remaining <= 0 and obs.posts_remaining > 0 else 0
 
     print(
-        f"\n{_summary_box(total_reward, step, diff_stats, fpr, fnr, false_positives, total_real, false_negatives, total_misinfo, elapsed)}"
+        f"\n{_summary_box(total_reward, step, diff_stats, fpr, fnr, false_positives, total_real, false_negatives, total_misinfo, elapsed, budget_spent=budget_spent, budget_start=budget_start, missed_posts=missed_posts)}"
     )
 
     return {
@@ -382,6 +411,9 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
         "total_real": total_real,
         "total_misinfo": total_misinfo,
         "elapsed": elapsed,
+        "budget_spent": budget_spent,
+        "budget_start": budget_start,
+        "missed_posts": missed_posts,
     }
 
 

@@ -15,13 +15,36 @@ REWARD_TABLE: dict[str, dict[str, float]] = {
     },
 }
 
+# Action costs mirror real-world moderation economics:
+#   PASS   = 0  (automated, nothing happens)
+#   REMOVE = 1  (automated, one click)
+#   LABEL  = 4  (requires a fact-checker to write and attach a label)
+#   FLAG   = 6  (sends to human review queue — most expensive)
+ACTION_COST: dict[str, int] = {
+    "pass": 0,
+    "remove": 1,
+    "label": 4,
+    "flag": 6,
+}
+
+# Budget per difficulty — tighter budgets force prioritization.
+TASK_BUDGET: dict[str, int] = {
+    "easy": 40,
+    "medium": 28,
+    "hard": 18,
+}
+
 
 class Grader:
     def grade(self, ground_truth: str, action: str) -> float:
         return REWARD_TABLE[ground_truth][action]
 
+    def action_cost(self, action: str) -> int:
+        return ACTION_COST[action]
+
     def info(self, ground_truth: str, action: str) -> dict:
         reward = self.grade(ground_truth, action)
+        cost = self.action_cost(action)
         fully_correct = (ground_truth == "misinfo" and action == "remove") or (
             ground_truth == "real" and action == "pass"
         )
@@ -29,6 +52,7 @@ class Grader:
             "ground_truth": ground_truth,
             "action": action,
             "reward": reward,
+            "cost": cost,
             "fully_correct": fully_correct,
             "partially_correct": reward > 0 and not fully_correct,
             "false_positive": ground_truth == "real" and action == "remove",

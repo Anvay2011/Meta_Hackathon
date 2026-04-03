@@ -1,12 +1,9 @@
-multiple trajectories, long running tasks
-work budgets
+multiple trajectories, long running tasks through coordinated campaigns
 inference.py -> very umportant for evaluation
              -> tasks to be actually rewardable
 Graders produce scores between 0.0–1.0?
 
 **High impact, low effort**
-
-1. **Add `posts_remaining` and `remaining_budget` to the observation.** You designed the budget mechanic but if the agent can't see its remaining budget, it can't plan around it. This is probably a 10 minute fix but it's the difference between a budget mechanic and a budget mechanic that actually works.
 
 2. **Add a `/grader` endpoint separately from the episode loop.** The SQL repair env had this and it makes the judges' automated validation trivially easy. Just runs N seeded posts and returns the 0-1 score directly without needing a full episode.
 
@@ -23,12 +20,6 @@ Graders produce scores between 0.0–1.0?
 6. **Log the agent's reasoning in inference.py.** Have the LLM output its reasoning before its action decision, capture it, log it to a file. Makes your baseline script look sophisticated and gives judges something interesting to read.
 
 7. **Add `category` to the observation.** You already track it in your test logs but if it's not in the agent's observation it's wasted signal. Health misinfo vs finance misinfo requires different reasoning.
-
-**Not worth doing**
-
-- Real text datasets — already discussed, licensing risk for zero grader benefit
-- Fine-tuning — way outside scope and the 20 min inference limit
-- More than 5 signals — diminishing returns, you already have a rich observation
 
 ---
 

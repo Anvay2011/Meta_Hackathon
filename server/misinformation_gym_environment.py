@@ -2,7 +2,8 @@
 Misinformation Gym Environment Implementation.
 
 A social media moderator training environment where the agent must decide
-how to handle posts that may contain misinformation.
+how to handle posts that may contain misinformation, under a realistic
+compute / staffing budget constraint.
 """
 
 import random
@@ -18,7 +19,7 @@ except ImportError:
     from models import MisinformationGymAction, MisinformationGymObservation
 
 from .generator import PostGenerator
-from .grader import Grader
+from .grader import TASK_BUDGET, Grader
 
 DIFFICULTIES = ["easy", "medium", "hard"]
 
@@ -30,6 +31,12 @@ class MisinformationGymEnvironment(Environment):
     Each episode presents a sequence of posts. The agent must choose a
     moderation action (pass / flag / label / remove) for each post.
     Rewards are based on how well the action matches the ground truth.
+
+    The agent operates under a *work budget* that varies by task difficulty.
+    Different actions cost different amounts:
+        PASS=0, REMOVE=1, LABEL=4, FLAG=6
+    When the budget is exhausted, the episode ends early and remaining
+    un-moderated posts incur a penalty.
     """
 
     SUPPORTS_CONCURRENT_SESSIONS: bool = True
@@ -49,6 +56,10 @@ class MisinformationGymEnvironment(Environment):
         self._generator = PostGenerator(seed=self._seed_rng.randint(0, 2**32 - 1))
         self._grader = Grader()
 
+        # Budget state — initialised properly on each reset()
+        self._budget: float = 0.0
+        self._posts_remaining: int = 0
+
     def _next_difficulty(self) -> str:
         step = self._state.step_count
         if step < 7:
@@ -57,6 +68,17 @@ class MisinformationGymEnvironment(Environment):
             return "medium"
         else:
             return "hard"
+
+    def _current_task_difficulty(self) -> str:
+        """Return the overall task difficulty based on the episode schedule.
+
+        The budget is set once per episode using the *hardest* difficulty
+        the agent will face, so on a standard 20-step episode this is
+        always determined by the final phase.
+        """
+        # With 20 steps: 0-6 easy, 7-13 medium, 14-19 hard
+        # The episode budget is based on the hardest tier the agent will see.
+        return "hard"
 
     def _make_observation(
         self, post: dict, reward: float = 0.0, done: bool = False
@@ -75,6 +97,8 @@ class MisinformationGymEnvironment(Environment):
             max_steps=self._max_steps,
             reward=reward,
             done=done,
+            budget_remaining=self._budget,
+            posts_remaining=self._posts_remaining,
         )
 
     def reset(self, seed: int | None = None) -> MisinformationGymObservation:
@@ -85,6 +109,12 @@ class MisinformationGymEnvironment(Environment):
         self._total_decisions = 0
         post_seed = seed if seed is not None else self._seed_rng.randint(0, 2**32 - 1)
         self._generator = PostGenerator(seed=post_seed)
+
+        # Reset budget based on task difficulty
+        task_diff = self._current_task_difficulty()
+        self._budget = float(TASK_BUDGET[task_diff])
+        self._posts_remaining = self._max_steps
+
         difficulty = self._next_difficulty()
         self._current_post = self._generator.generate(difficulty)
         self._current_post["difficulty"] = difficulty
@@ -99,6 +129,11 @@ class MisinformationGymEnvironment(Environment):
 
         info = self._grader.info(ground_truth, chosen)
         reward = info["reward"]
+        cost = info["cost"]
+
+        # Deduct action cost from budget
+        self._budget = max(0.0, self._budget - cost)
+        self._posts_remaining = self._max_steps - self._state.step_count
 
         if info["false_positive"]:
             self._false_positives += 1
@@ -107,7 +142,15 @@ class MisinformationGymEnvironment(Environment):
 
         self._total_reward += reward
 
-        done = self._state.step_count >= self._max_steps
+        # Episode ends when all steps done OR budget exhausted
+        budget_exhausted = self._budget <= 0 and self._posts_remaining > 0
+        done = self._state.step_count >= self._max_steps or budget_exhausted
+
+        # Penalise missed posts when budget runs out early
+        if budget_exhausted and self._posts_remaining > 0:
+            missed_penalty = 0.1 * self._posts_remaining
+            reward -= missed_penalty
+            self._total_reward -= missed_penalty
 
         if done:
             self._current_post = None
@@ -125,6 +168,8 @@ class MisinformationGymEnvironment(Environment):
                 max_steps=self._max_steps,
                 reward=reward,
                 done=True,
+                budget_remaining=self._budget,
+                posts_remaining=self._posts_remaining,
             )
 
         difficulty = self._next_difficulty()

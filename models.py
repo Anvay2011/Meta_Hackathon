@@ -15,6 +15,8 @@ class MisinformationGymObservation(Observation):
     difficulty: Literal["easy", "medium", "hard"]
     episode_step: int
     max_steps: int
+    budget_remaining: float
+    posts_remaining: int
 
 
 class MisinformationGymAction(Action):
