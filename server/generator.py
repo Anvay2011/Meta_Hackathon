@@ -42,18 +42,18 @@ SIGNAL_CENTERS = {
     },
     "hard": {
         "misinfo": {
-            "virality": 0.55,
-            "fact_check": 0.45,
-            "sensationalism": 0.50,
-            "engagement_velocity": 0.55,
+            "virality": 0.62,
+            "fact_check": 0.38,
+            "sensationalism": 0.58,
+            "engagement_velocity": 0.60,
         },
         "real": {
-            "virality": 0.50,
-            "fact_check": 0.52,
-            "sensationalism": 0.48,
-            "engagement_velocity": 0.48,
+            "virality": 0.45,
+            "fact_check": 0.58,
+            "sensationalism": 0.40,
+            "engagement_velocity": 0.42,
         },
-        "sigma": 0.25,
+        "sigma": 0.20,
     },
 }
 
