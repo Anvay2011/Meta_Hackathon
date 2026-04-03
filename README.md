@@ -15,6 +15,24 @@ tags:
 
 MisinformationGym is an OpenEnv-compatible reinforcement learning environment that frames social media content moderation as a sequential decision problem. Each episode presents a stream of posts drawn from five topic categories; the agent must classify each post with one of four moderation actions using only indirect signals — no ground truth label is ever exposed. Content moderation is an unsolved problem in practice because misinformation is not uniformly detectable: a false health claim and a satirical entertainment post can share identical surface features, and the cost of over-removal (suppressing legitimate speech) is asymmetric with the cost of under-removal (allowing harm to spread). Partial observability is the core challenge: the agent sees proxy metrics derived from account history and post engagement, but the true label is hidden, so the agent must learn a policy that minimizes both false positives and false negatives across a distribution of post types and difficulty tiers.
 
+## Why this isn't a solved problem
+
+A reasonable objection: "Misinformation detection is a classification problem. Fine-tune BERT on labeled data and you're done."
+
+That objection misunderstands what MisinformationGym is actually testing.
+
+**What MisinformationGym is NOT doing:** Training a classifier to detect misinformation. Yes, you can fine-tune a model on labeled data and get decent accuracy on held-out examples. That part is well-studied.
+
+**What MisinformationGym IS doing:** Testing whether an agent can make *moderation decisions* under uncertainty, with incomplete signals, partial observability, and real tradeoffs between competing harms. That is a fundamentally different problem.
+
+Specifically:
+
+- A classifier outputs "fake" or "real". A moderator must weigh **false positive cost** (censoring real news, suppressing legitimate speech) against **false negative cost** (letting misinformation spread). That tradeoff is not solved — it is an active area of research and policy debate.
+- Real moderation involves **sequential decisions at scale**. Moderate too aggressively and you suppress legitimate speech. Too passively and misinformation spreads before corrections catch up. No automated system handles this well.
+- The hard tier in MisinformationGym — a credible source posting a false claim with calm language — is genuinely unsolved even for human moderators. Coordinated inauthentic behavior from established accounts is the exact attack vector that defeated platform defenses in every major disinformation campaign documented since 2016.
+
+The sharper framing: MisinformationGym is not asking the agent to detect misinformation. It is asking the agent to make good moderation decisions despite uncertainty — which is a reasoning and judgment problem, not a classification problem. That distinction is why this environment is interesting for RL research.
+
 ## The 5 Signals
 
 | Signal | What it represents | Range |
