@@ -1,9 +1,9 @@
-from typing import Dict, Literal, Optional
+from typing import Literal
 
-from pydantic import BaseModel
+from openenv.core.env_server.types import Action, Observation
 
 
-class MisinformationGymObservation(BaseModel):
+class MisinformationGymObservation(Observation):
     post_id: str
     category: Literal["health", "politics", "finance", "disaster", "entertainment"]
     source_reliability: float
@@ -16,21 +16,5 @@ class MisinformationGymObservation(BaseModel):
     max_steps: int
 
 
-class MisinformationGymAction(BaseModel):
+class MisinformationGymAction(Action):
     action: Literal["pass", "flag", "label", "remove"]
-
-
-class EnvState(BaseModel):
-    current_step: int
-    max_steps: int
-    total_reward: float
-    done: bool
-    false_positive_rate: float
-    false_negative_rate: float
-
-
-class StepResult(BaseModel):
-    observation: Optional[MisinformationGymObservation] = None
-    reward: float
-    done: bool
-    info: Dict

@@ -16,11 +16,10 @@ try:
 except ImportError:
     from models import MisinformationGymAction, MisinformationGymObservation
 
-CATEGORIES = ["health", "politics", "finance", "disaster", "entertainment"]
-DIFFICULTIES = ["easy", "medium", "hard"]
+from .generator import PostGenerator
+from .grader import Grader
 
-# Ground-truth label for each post: the "correct" action
-CORRECT_ACTIONS = {"misinformation": "remove", "misleading": "label", "suspicious": "flag", "genuine": "pass"}
+DIFFICULTIES = ["easy", "medium", "hard"]
 
 
 class MisinformationGymEnvironment(Environment):
@@ -35,6 +34,7 @@ class MisinformationGymEnvironment(Environment):
     SUPPORTS_CONCURRENT_SESSIONS: bool = True
 
     def __init__(self):
+        super().__init__()
         self._state = State(episode_id=str(uuid4()), step_count=0)
         self._max_steps = 20
         self._total_reward = 0.0
@@ -42,53 +42,21 @@ class MisinformationGymEnvironment(Environment):
         self._false_negatives = 0
         self._total_decisions = 0
         self._current_post: dict | None = None
+        self._generator = PostGenerator(seed=random.randint(0, 2**32 - 1))
+        self._grader = Grader()
 
-    def _generate_post(self) -> dict:
-        """Generate a random post with ground-truth label."""
-        difficulty = random.choice(DIFFICULTIES)
-        category = random.choice(CATEGORIES)
-
-        # Generate scores — harder posts have scores closer to the decision boundary
-        if difficulty == "easy":
-            is_misinfo = random.choice([True, False])
-            fact_check = random.uniform(0.0, 0.3) if is_misinfo else random.uniform(0.7, 1.0)
-            sensationalism = random.uniform(0.7, 1.0) if is_misinfo else random.uniform(0.0, 0.3)
-            source_reliability = random.uniform(0.0, 0.3) if is_misinfo else random.uniform(0.7, 1.0)
-        elif difficulty == "medium":
-            is_misinfo = random.choice([True, False])
-            fact_check = random.uniform(0.2, 0.5) if is_misinfo else random.uniform(0.5, 0.8)
-            sensationalism = random.uniform(0.5, 0.8) if is_misinfo else random.uniform(0.2, 0.5)
-            source_reliability = random.uniform(0.2, 0.5) if is_misinfo else random.uniform(0.5, 0.8)
-        else:  # hard
-            is_misinfo = random.choice([True, False])
-            fact_check = random.uniform(0.3, 0.6) if is_misinfo else random.uniform(0.4, 0.7)
-            sensationalism = random.uniform(0.4, 0.7) if is_misinfo else random.uniform(0.3, 0.6)
-            source_reliability = random.uniform(0.3, 0.6) if is_misinfo else random.uniform(0.4, 0.7)
-
-        if is_misinfo:
-            if fact_check < 0.2:
-                ground_truth = "misinformation"
-            else:
-                ground_truth = "misleading"
+    def _next_difficulty(self) -> str:
+        step = self._state.step_count
+        if step < 7:
+            return "easy"
+        elif step < 14:
+            return "medium"
         else:
-            if sensationalism > 0.5:
-                ground_truth = "suspicious"
-            else:
-                ground_truth = "genuine"
+            return "hard"
 
-        return {
-            "post_id": str(uuid4())[:8],
-            "category": category,
-            "source_reliability": round(source_reliability, 3),
-            "virality_score": round(random.uniform(0.0, 1.0), 3),
-            "fact_check_score": round(fact_check, 3),
-            "sensationalism_score": round(sensationalism, 3),
-            "engagement_velocity": round(random.uniform(0.0, 1.0), 3),
-            "difficulty": difficulty,
-            "ground_truth": ground_truth,
-        }
-
-    def _make_observation(self, post: dict) -> MisinformationGymObservation:
+    def _make_observation(
+        self, post: dict, reward: float = 0.0, done: bool = False
+    ) -> MisinformationGymObservation:
         return MisinformationGymObservation(
             post_id=post["post_id"],
             category=post["category"],
@@ -100,6 +68,8 @@ class MisinformationGymEnvironment(Environment):
             difficulty=post["difficulty"],
             episode_step=self._state.step_count,
             max_steps=self._max_steps,
+            reward=reward,
+            done=done,
         )
 
     def reset(self) -> MisinformationGymObservation:
@@ -108,40 +78,33 @@ class MisinformationGymEnvironment(Environment):
         self._false_positives = 0
         self._false_negatives = 0
         self._total_decisions = 0
-        self._current_post = self._generate_post()
+        self._generator = PostGenerator(seed=random.randint(0, 2**32 - 1))
+        difficulty = self._next_difficulty()
+        self._current_post = self._generator.generate(difficulty)
+        self._current_post["difficulty"] = difficulty
         return self._make_observation(self._current_post)
 
     def step(self, action: MisinformationGymAction) -> MisinformationGymObservation:  # type: ignore[override]
         self._state.step_count += 1
         self._total_decisions += 1
 
-        correct_action = CORRECT_ACTIONS[self._current_post["ground_truth"]]
+        ground_truth = self._current_post["ground_truth"]
         chosen = action.action
 
-        # Reward calculation
-        if chosen == correct_action:
-            reward = 1.0
-        elif correct_action == "remove" and chosen == "pass":
-            reward = -1.0  # worst mistake: letting misinfo through
+        info = self._grader.info(ground_truth, chosen)
+        reward = info["reward"]
+
+        if info["false_positive"]:
+            self._false_positives += 1
+        if info["false_negative"]:
             self._false_negatives += 1
-        elif correct_action == "pass" and chosen == "remove":
-            reward = -0.8  # censoring genuine content
-            self._false_positives += 1
-        elif correct_action in ("remove", "label") and chosen == "flag":
-            reward = 0.3  # partial credit
-        elif correct_action == "pass" and chosen in ("flag", "label"):
-            reward = -0.3
-            self._false_positives += 1
-        else:
-            reward = 0.0
 
         self._total_reward += reward
 
         done = self._state.step_count >= self._max_steps
-        self._current_post = self._generate_post() if not done else None
 
         if done:
-            # Return final observation with last post's data repeated
+            self._current_post = None
             return MisinformationGymObservation(
                 post_id="DONE",
                 category="entertainment",
@@ -153,9 +116,14 @@ class MisinformationGymEnvironment(Environment):
                 difficulty="easy",
                 episode_step=self._state.step_count,
                 max_steps=self._max_steps,
+                reward=reward,
+                done=True,
             )
 
-        return self._make_observation(self._current_post)
+        difficulty = self._next_difficulty()
+        self._current_post = self._generator.generate(difficulty)
+        self._current_post["difficulty"] = difficulty
+        return self._make_observation(self._current_post, reward=reward, done=False)
 
     @property
     def state(self) -> State:
