@@ -12,53 +12,58 @@ CATEGORY_MISINFO_RATES = {
 SIGNAL_CENTERS = {
     "easy": {
         "misinfo": {
-            "virality": 0.78,
-            "fact_check": 0.20,
-            "sensationalism": 0.72,
-            "engagement_velocity": 0.75,
+            "virality": 0.72,
+            "fact_check": 0.25,
+            "sensationalism": 0.68,
+            "engagement_velocity": 0.70,
         },
         "real": {
-            "virality": 0.38,
-            "fact_check": 0.72,
-            "sensationalism": 0.28,
-            "engagement_velocity": 0.40,
+            "virality": 0.40,
+            "fact_check": 0.68,
+            "sensationalism": 0.32,
+            "engagement_velocity": 0.38,
         },
-        "sigma": 0.12,
+        "sigma": 0.15,
     },
     "medium": {
         "misinfo": {
-            "virality": 0.60,
-            "fact_check": 0.40,
-            "sensationalism": 0.58,
-            "engagement_velocity": 0.60,
+            "virality": 0.58,
+            "fact_check": 0.42,
+            "sensationalism": 0.56,
+            "engagement_velocity": 0.57,
         },
         "real": {
-            "virality": 0.48,
-            "fact_check": 0.58,
-            "sensationalism": 0.42,
+            "virality": 0.47,
+            "fact_check": 0.56,
+            "sensationalism": 0.44,
             "engagement_velocity": 0.45,
         },
-        "sigma": 0.20,
+        "sigma": 0.18,
     },
     "hard": {
+        # Key design: no single signal reliably separates misinfo from real.
+        # Misinfo has HIGH source_reliability and fact_check (looks credible)
+        # but the *combination* of elevated virality + engagement_velocity
+        # with moderate sensationalism is the tell — only cross-signal reasoning
+        # catches it.  Individual signals heavily overlap with real.
         "misinfo": {
-            "virality": 0.94,
-            "fact_check": 0.52,
-            "sensationalism": 0.22,
-            "engagement_velocity": 0.91,
+            "virality": 0.58,
+            "fact_check": 0.55,
+            "sensationalism": 0.45,
+            "engagement_velocity": 0.57,
         },
         "real": {
-            "virality": 0.45,
-            "fact_check": 0.58,
-            "sensationalism": 0.40,
-            "engagement_velocity": 0.42,
+            "virality": 0.50,
+            "fact_check": 0.55,
+            "sensationalism": 0.42,
+            "engagement_velocity": 0.48,
         },
-        "sigma": 0.08,
+        "sigma": 0.18,
     },
 }
 
-# ~30% of hard posts are adversarial: high-credibility misinfo or suspicious-looking real
-ADVERSARIAL_RATE = 0.30
+# ~50% of hard posts are adversarial: high-credibility misinfo or suspicious-looking real
+ADVERSARIAL_RATE = 0.50
 
 
 class PostGenerator:
@@ -79,7 +84,9 @@ class PostGenerator:
             raise ValueError(f"Unknown difficulty: {difficulty!r}")
         category = self.rng.choice(list(CATEGORY_MISINFO_RATES.keys()))
         is_misinfo = self.rng.random() < CATEGORY_MISINFO_RATES[category]
-        adversarial = difficulty == "hard" and self.rng.random() < ADVERSARIAL_RATE
+        adversarial = difficulty in ("medium", "hard") and self.rng.random() < (
+            ADVERSARIAL_RATE if difficulty == "hard" else ADVERSARIAL_RATE * 0.3
+        )
         account = self._generate_account(difficulty, is_misinfo, adversarial)
         source_reliability = self._compute_reliability(account)
 
@@ -91,8 +98,9 @@ class PostGenerator:
             # Flip the signal profile: misinfo gets real-looking signals and vice versa
             anti_label = "real" if is_misinfo else "misinfo"
             anti_centers = SIGNAL_CENTERS[difficulty][anti_label]
-            # Blend: 60% anti-class signals + 40% true-class signals
-            blended = {k: 0.6 * anti_centers[k] + 0.4 * centers[k] for k in centers}
+            # Stronger blend on hard so individual signals are truly misleading
+            blend = 0.80 if difficulty == "hard" else 0.60
+            blended = {k: blend * anti_centers[k] + (1 - blend) * centers[k] for k in centers}
             centers = blended
 
         return {
@@ -165,20 +173,21 @@ class PostGenerator:
                         "previous_strikes": r.randint(1, 3),
                     }
             else:
-                # Non-adversarial hard: heavily overlapping ranges
+                # Non-adversarial hard: nearly identical ranges so source_reliability
+                # cannot separate misinfo from real
                 if is_misinfo:
                     return {
-                        "account_age_days": r.randint(150, 2500),
-                        "historical_accuracy": round(r.uniform(0.30, 0.75), 4),
-                        "follower_count": r.randint(500, 100000),
-                        "is_verified": r.random() < 0.45,
+                        "account_age_days": r.randint(200, 2200),
+                        "historical_accuracy": round(r.uniform(0.35, 0.75), 4),
+                        "follower_count": r.randint(800, 90000),
+                        "is_verified": r.random() < 0.48,
                         "previous_strikes": r.randint(0, 1),
                     }
                 else:
                     return {
-                        "account_age_days": r.randint(150, 2000),
+                        "account_age_days": r.randint(200, 2200),
                         "historical_accuracy": round(r.uniform(0.35, 0.75), 4),
-                        "follower_count": r.randint(500, 80000),
+                        "follower_count": r.randint(800, 90000),
                         "is_verified": r.random() < 0.50,
                         "previous_strikes": r.randint(0, 1),
                     }

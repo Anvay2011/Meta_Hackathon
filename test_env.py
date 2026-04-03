@@ -251,6 +251,8 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
     diff_stats = {d: {"reward": 0.0, "steps": 0} for d in ("easy", "medium", "hard")}
     false_positives = 0
     false_negatives = 0
+    total_real = 0
+    total_misinfo = 0
 
     # pre-scan to get step counts per difficulty for section headers
     # (we don't know ahead of time, so we'll print headers reactively)
@@ -281,10 +283,19 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
         diff_stats[acted_obs.difficulty]["steps"] += 1
 
         outcome = _outcome(reward, action_str)
-        if outcome == "✗ FP":
-            false_positives += 1
-        elif outcome == "✗ FN":
-            false_negatives += 1
+        # Infer ground truth from (action, reward) using the reward table:
+        # misinfo: remove=+1.0, label=+0.5, flag=+0.3, pass=-1.0
+        # real:    pass=+1.0, flag=-0.2, label=-0.4, remove=-1.0
+        _misinfo_rewards = {"remove": 1.0, "label": 0.5, "flag": 0.3, "pass": -1.0}
+        is_misinfo = abs(reward - _misinfo_rewards[action_str]) < 0.01
+        if is_misinfo:
+            total_misinfo += 1
+            if action_str == "pass":
+                false_negatives += 1
+        else:
+            total_real += 1
+            if action_str in ("flag", "label", "remove"):
+                false_positives += 1
 
         print(
             f"  Step {step:2d} | cat={acted_obs.category:<13} diff={acted_obs.difficulty:<6} | "
@@ -297,8 +308,8 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
         )
 
     elapsed = time.time() - t_start
-    fpr = false_positives / step
-    fnr = false_negatives / step
+    fpr = false_positives / total_real if total_real > 0 else 0.0
+    fnr = false_negatives / total_misinfo if total_misinfo > 0 else 0.0
 
     print(f"\n{_summary_box(total_reward, step, diff_stats, fpr, fnr, elapsed)}")
 
