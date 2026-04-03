@@ -50,7 +50,7 @@ SIGNAL_CENTERS = {
             "engagement_velocity": 0.86,
         },
         "real": {
-            "virality": 0.66,
+            "virality": 0.58,
             "fact_check": 0.59,
             "sensationalism": 0.44,
             "engagement_velocity": 0.64,
@@ -76,7 +76,7 @@ HARD_ADVERSARIAL_CENTERS = {
     # Real content with isolated suspicious cues. It should look noisy, not
     # obviously worse than the corresponding misinfo sample on every axis.
     "real": {
-        "virality": 0.82,
+        "virality": 0.68,
         "fact_check": 0.56,
         "sensationalism": 0.47,
         "engagement_velocity": 0.78,
@@ -241,6 +241,11 @@ class PostGenerator:
         account = self._generate_account(difficulty, is_misinfo, adversarial)
         source_reliability = self._compute_reliability(account)
 
+        # Safety-net: hard real posts must have source_reliability >= 0.40
+        # so they remain distinguishable from misinfo to a reasoning agent.
+        if difficulty == "hard" and not is_misinfo:
+            source_reliability = max(source_reliability, 0.40)
+
         label = "misinfo" if is_misinfo else "real"
         centers = SIGNAL_CENTERS[difficulty][label]
         sigma = SIGNAL_CENTERS[difficulty]["sigma"]
@@ -259,6 +264,11 @@ class PostGenerator:
         fact_check_score = self._noise(centers["fact_check"], sigma)
         sensationalism_score = self._noise(centers["sensationalism"], sigma)
         engagement_velocity = self._noise(centers["engagement_velocity"], sigma)
+
+        # Hard real posts: cap virality at 0.75 so they remain distinguishable
+        # from misinfo.  vir=1.0 on a real post is unfair to any agent.
+        if difficulty == "hard" and not is_misinfo:
+            virality_score = min(virality_score, 0.75)
         headline = self._generate_text(
             category=category,
             label=label,
@@ -328,14 +338,15 @@ class PostGenerator:
                         "previous_strikes": r.randint(0, 1),
                     }
                 else:
-                    # Legitimate post from a somewhat sketchy-looking account,
-                    # but not an extreme outlier on every credibility cue.
+                    # Legitimate post from a somewhat sketchy-looking account.
+                    # Floor raised so source_reliability stays >= 0.40;
+                    # the account still looks suspicious but not damning.
                     return {
-                        "account_age_days": r.randint(45, 365),
-                        "historical_accuracy": round(r.uniform(0.28, 0.55), 4),
-                        "follower_count": r.randint(200, 4000),
-                        "is_verified": False,
-                        "previous_strikes": r.randint(0, 2),
+                        "account_age_days": r.randint(300, 900),
+                        "historical_accuracy": round(r.uniform(0.50, 0.70), 4),
+                        "follower_count": r.randint(2000, 15000),
+                        "is_verified": r.random() < 0.20,
+                        "previous_strikes": r.randint(0, 1),
                     }
             else:
                 # Non-adversarial hard: nearly identical ranges so source_reliability
@@ -349,11 +360,13 @@ class PostGenerator:
                         "previous_strikes": r.randint(0, 1),
                     }
                 else:
+                    # Non-adversarial hard real: overlapping ranges with
+                    # misinfo on signals, but source_reliability >= 0.40.
                     return {
-                        "account_age_days": r.randint(200, 2200),
-                        "historical_accuracy": round(r.uniform(0.35, 0.75), 4),
-                        "follower_count": r.randint(800, 90000),
-                        "is_verified": r.random() < 0.50,
+                        "account_age_days": r.randint(400, 2200),
+                        "historical_accuracy": round(r.uniform(0.50, 0.80), 4),
+                        "follower_count": r.randint(3000, 90000),
+                        "is_verified": r.random() < 0.55,
                         "previous_strikes": r.randint(0, 1),
                     }
 
