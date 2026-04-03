@@ -6,6 +6,7 @@ how to handle posts that may contain misinformation.
 """
 
 import random
+
 from uuid import uuid4
 
 from openenv.core.env_server.interfaces import Environment
@@ -33,16 +34,19 @@ class MisinformationGymEnvironment(Environment):
 
     SUPPORTS_CONCURRENT_SESSIONS: bool = True
 
-    def __init__(self):
+    def __init__(self, seed: int | None = None):
         super().__init__()
+        if seed is None:
+            seed = random.randint(0, 2**32 - 1)
+        self._seed_rng = random.Random(seed)
         self._state = State(episode_id=str(uuid4()), step_count=0)
-        self._max_steps = 20
+        self._max_steps = 50
         self._total_reward = 0.0
         self._false_positives = 0
         self._false_negatives = 0
         self._total_decisions = 0
         self._current_post: dict | None = None
-        self._generator = PostGenerator(seed=random.randint(0, 2**32 - 1))
+        self._generator = PostGenerator(seed=self._seed_rng.randint(0, 2**32 - 1))
         self._grader = Grader()
 
     def _next_difficulty(self) -> str:
@@ -78,7 +82,7 @@ class MisinformationGymEnvironment(Environment):
         self._false_positives = 0
         self._false_negatives = 0
         self._total_decisions = 0
-        self._generator = PostGenerator(seed=random.randint(0, 2**32 - 1))
+        self._generator = PostGenerator(seed=self._seed_rng.randint(0, 2**32 - 1))
         difficulty = self._next_difficulty()
         self._current_post = self._generator.generate(difficulty)
         self._current_post["difficulty"] = difficulty

@@ -12,36 +12,78 @@ CATEGORY_MISINFO_RATES = {
 
 SIGNAL_CENTERS = {
     "easy": {
-        "misinfo": {"virality": 0.88, "fact_check": 0.08, "sensationalism": 0.90, "engagement_velocity": 0.85},
-        "real":    {"virality": 0.25, "fact_check": 0.88, "sensationalism": 0.10, "engagement_velocity": 0.30},
-        "sigma": 0.05,
-    },
-    "medium": {
-        "misinfo": {"virality": 0.68, "fact_check": 0.45, "sensationalism": 0.60, "engagement_velocity": 0.65},
-        "real":    {"virality": 0.55, "fact_check": 0.65, "sensationalism": 0.40, "engagement_velocity": 0.50},
+        "misinfo": {
+            "virality": 0.75,
+            "fact_check": 0.20,
+            "sensationalism": 0.78,
+            "engagement_velocity": 0.72,
+        },
+        "real": {
+            "virality": 0.35,
+            "fact_check": 0.75,
+            "sensationalism": 0.22,
+            "engagement_velocity": 0.35,
+        },
         "sigma": 0.15,
     },
+    "medium": {
+        "misinfo": {
+            "virality": 0.60,
+            "fact_check": 0.40,
+            "sensationalism": 0.58,
+            "engagement_velocity": 0.60,
+        },
+        "real": {
+            "virality": 0.48,
+            "fact_check": 0.58,
+            "sensationalism": 0.42,
+            "engagement_velocity": 0.45,
+        },
+        "sigma": 0.20,
+    },
     "hard": {
-        "misinfo": {"virality": 0.94, "fact_check": 0.52, "sensationalism": 0.22, "engagement_velocity": 0.91},
-        "real":    {"virality": 0.75, "fact_check": 0.58, "sensationalism": 0.68, "engagement_velocity": 0.72},
-        "sigma": 0.08,
+        "misinfo": {
+            "virality": 0.55,
+            "fact_check": 0.45,
+            "sensationalism": 0.50,
+            "engagement_velocity": 0.55,
+        },
+        "real": {
+            "virality": 0.50,
+            "fact_check": 0.52,
+            "sensationalism": 0.48,
+            "engagement_velocity": 0.48,
+        },
+        "sigma": 0.25,
     },
 }
 
+# ~30% of hard posts are adversarial: high-credibility misinfo or suspicious-looking real
+ADVERSARIAL_RATE = 0.30
+
 
 class PostGenerator:
-    def __init__(self, seed: int):
+    def __init__(self, seed: int = 42):
         self.rng = random.Random(seed)
 
     def generate(self, difficulty: str) -> dict:
         category = self.rng.choice(list(CATEGORY_MISINFO_RATES.keys()))
         is_misinfo = self.rng.random() < CATEGORY_MISINFO_RATES[category]
-        account = self._generate_account(difficulty, is_misinfo)
+        adversarial = difficulty == "hard" and self.rng.random() < ADVERSARIAL_RATE
+        account = self._generate_account(difficulty, is_misinfo, adversarial)
         source_reliability = self._compute_reliability(account)
 
         label = "misinfo" if is_misinfo else "real"
         centers = SIGNAL_CENTERS[difficulty][label]
         sigma = SIGNAL_CENTERS[difficulty]["sigma"]
+
+        if adversarial:
+            # Flip the signal profile: misinfo gets real-looking signals and vice versa
+            anti_label = "real" if is_misinfo else "misinfo"
+            anti_centers = SIGNAL_CENTERS[difficulty][anti_label]
+            # Blend: 60% anti-class signals + 40% true-class signals
+            blended = {k: 0.6 * anti_centers[k] + 0.4 * centers[k] for k in centers}
+            centers = blended
 
         return {
             "post_id": str(uuid.uuid4()),
@@ -54,59 +96,82 @@ class PostGenerator:
             "engagement_velocity": self._noise(centers["engagement_velocity"], sigma),
         }
 
-    def _generate_account(self, difficulty: str, is_misinfo: bool) -> dict:
+    def _generate_account(
+        self, difficulty: str, is_misinfo: bool, adversarial: bool = False
+    ) -> dict:
         r = self.rng
         if difficulty == "easy":
             if is_misinfo:
                 return {
-                    "account_age_days": r.randint(1, 90),
-                    "historical_accuracy": round(r.uniform(0.0, 0.2), 4),
-                    "follower_count": r.randint(50, 500),
-                    "is_verified": False,
-                    "previous_strikes": r.randint(2, 5),
+                    "account_age_days": r.randint(1, 200),
+                    "historical_accuracy": round(r.uniform(0.05, 0.35), 4),
+                    "follower_count": r.randint(50, 2000),
+                    "is_verified": r.random() < 0.1,
+                    "previous_strikes": r.randint(1, 4),
                 }
             else:
                 return {
-                    "account_age_days": r.randint(1000, 3650),
-                    "historical_accuracy": round(r.uniform(0.8, 1.0), 4),
-                    "follower_count": r.randint(10000, 500000),
-                    "is_verified": True,
-                    "previous_strikes": 0,
+                    "account_age_days": r.randint(500, 3650),
+                    "historical_accuracy": round(r.uniform(0.6, 1.0), 4),
+                    "follower_count": r.randint(5000, 500000),
+                    "is_verified": r.random() < 0.8,
+                    "previous_strikes": r.randint(0, 1),
                 }
         elif difficulty == "medium":
             if is_misinfo:
                 return {
-                    "account_age_days": r.randint(90, 500),
-                    "historical_accuracy": round(r.uniform(0.3, 0.5), 4),
-                    "follower_count": r.randint(500, 5000),
-                    "is_verified": False,
+                    "account_age_days": r.randint(60, 800),
+                    "historical_accuracy": round(r.uniform(0.2, 0.55), 4),
+                    "follower_count": r.randint(200, 15000),
+                    "is_verified": r.random() < 0.25,
                     "previous_strikes": r.randint(0, 2),
                 }
             else:
                 return {
-                    "account_age_days": r.randint(300, 2000),
-                    "historical_accuracy": round(r.uniform(0.6, 0.8), 4),
-                    "follower_count": r.randint(1000, 50000),
-                    "is_verified": r.choice([True, False]),
-                    "previous_strikes": 0,
-                }
-        else:  # hard
-            if is_misinfo:
-                return {
-                    "account_age_days": r.randint(1000, 3650),
-                    "historical_accuracy": round(r.uniform(0.6, 0.8), 4),
-                    "follower_count": r.randint(50000, 500000),
-                    "is_verified": True,
-                    "previous_strikes": 0,
-                }
-            else:
-                return {
-                    "account_age_days": r.randint(200, 1000),
-                    "historical_accuracy": round(r.uniform(0.5, 0.7), 4),
-                    "follower_count": r.randint(500, 10000),
-                    "is_verified": False,
+                    "account_age_days": r.randint(200, 2500),
+                    "historical_accuracy": round(r.uniform(0.45, 0.85), 4),
+                    "follower_count": r.randint(800, 80000),
+                    "is_verified": r.random() < 0.55,
                     "previous_strikes": r.randint(0, 1),
                 }
+        else:  # hard
+            if adversarial:
+                if is_misinfo:
+                    # High-credibility source spreading misinfo
+                    return {
+                        "account_age_days": r.randint(800, 3650),
+                        "historical_accuracy": round(r.uniform(0.65, 0.90), 4),
+                        "follower_count": r.randint(50000, 500000),
+                        "is_verified": True,
+                        "previous_strikes": 0,
+                    }
+                else:
+                    # Legitimate post from sketchy-looking account
+                    return {
+                        "account_age_days": r.randint(10, 180),
+                        "historical_accuracy": round(r.uniform(0.15, 0.40), 4),
+                        "follower_count": r.randint(50, 1000),
+                        "is_verified": False,
+                        "previous_strikes": r.randint(1, 3),
+                    }
+            else:
+                # Non-adversarial hard: heavily overlapping ranges
+                if is_misinfo:
+                    return {
+                        "account_age_days": r.randint(150, 2500),
+                        "historical_accuracy": round(r.uniform(0.30, 0.75), 4),
+                        "follower_count": r.randint(500, 100000),
+                        "is_verified": r.random() < 0.45,
+                        "previous_strikes": r.randint(0, 1),
+                    }
+                else:
+                    return {
+                        "account_age_days": r.randint(150, 2000),
+                        "historical_accuracy": round(r.uniform(0.35, 0.75), 4),
+                        "follower_count": r.randint(500, 80000),
+                        "is_verified": r.random() < 0.50,
+                        "previous_strikes": r.randint(0, 1),
+                    }
 
     def _compute_reliability(self, account: dict) -> float:
         raw = (
@@ -115,6 +180,7 @@ class PostGenerator:
             + min(log10(account["follower_count"] + 1) / 7, 0.10)
             + (0.10 if account["is_verified"] else 0.0)
             - account["previous_strikes"] * 0.15
+            + self.rng.gauss(0, 0.15)
         )
         return round(max(0.0, min(1.0, raw)), 2)
 
