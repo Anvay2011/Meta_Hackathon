@@ -15,7 +15,7 @@ except Exception as e:  # pragma: no cover
 try:
     from ..models import MisinformationGymAction, MisinformationGymObservation
     from .misinformation_gym_environment import MisinformationGymEnvironment
-except ModuleNotFoundError:
+except ImportError:
     from models import MisinformationGymAction, MisinformationGymObservation
     from server.misinformation_gym_environment import MisinformationGymEnvironment
 

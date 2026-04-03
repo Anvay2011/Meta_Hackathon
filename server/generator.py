@@ -87,130 +87,130 @@ HEADLINES = {
     "health": {
         "misinfo": {
             "sensational": [
-                "Doctors won't say it, but this common food is causing cancer",
-                "Parents are sharing claims that vaccines alter your DNA",
-                "Viral posts insist a kitchen remedy works better than prescriptions",
+                "Doctors HATE this!! 😱 My aunt just cured her tumor with baking soda and I'm shook",
+                "yall they literally putting dna changers in the vax we are cooked 💀",
+                "why take big pharma pills when garlic literally does the exact same thing but better?? 👀",
             ],
             "neutral": [
-                "Posts question whether a household remedy can replace prescription treatment",
-                "Online claims suggest some vaccines alter DNA despite limited evidence",
-                "Users are circulating unverified advice about a common food and cancer risk",
+                "swapping my prescribed meds for the lemon water trick completely cured it.",
+                "the new vaccines permanently alter your dna sequences, according to researchers.",
+                "these common household foods are proven to cause cancer in almost everyone.",
             ],
         },
         "real": {
             "sensational": [
-                "Flu cases are rising again, health officials warn",
-                "Updated vaccine guidance for older adults is drawing attention online",
-                "A new wellness study is going viral, but researchers urge caution",
+                "FLU CASES ARE SPIKING AGAIN GO MASK UP IMMEDIATELY 🚨",
+                "why is NO ONE talking about the new vax guidelines for old people?! 🤔",
+                "that new wellness girlie trend is actually dangerous according to doctors 🛑",
             ],
             "neutral": [
-                "Health agencies updated vaccine guidance for older adults",
-                "Researchers found mixed evidence on a popular wellness trend",
-                "Public health officials reported a seasonal virus uptick in several regions",
+                "looks like the cdc just updated the vaccine guidelines for seniors.",
+                "read a study today saying that new wellness trend might not actually work 🤷‍♂️",
+                "flu cases are going up again in our area, stay safe everyone",
             ],
         },
     },
     "politics": {
         "misinfo": {
             "sensational": [
-                "Viral posts claim election results were manipulated behind the scenes",
-                "Leaked memo allegedly exposes a hidden political plot",
-                "Users say officials quietly changed voting rules overnight",
+                "BOMBSHELL: they literally rigged the whole election behind closed doors!! 🚨🤬",
+                "LEAKED MEMO shows the crazy plot they tried to hide from us 🤯",
+                "bruh they literally changed the voting rules at 3am so their guy would win 💀",
             ],
             "neutral": [
-                "Online claims question whether election results were manipulated",
-                "Posts are circulating an alleged memo about a hidden political plot",
-                "Users are sharing unverified claims about last-minute voting rule changes",
+                "the election results were algorithmically manipulated to change the outcome.",
+                "the leaked political memo confirms the entire plot was organized internally.",
+                "officials secretly changed the voting machine rules midnight before the election.",
             ],
         },
         "real": {
             "sensational": [
-                "Tax cut proposal sparks a fresh wave of political debate",
-                "New context on a disputed public statement is spreading quickly online",
-                "Budget talks are heating up as lawmakers race toward a compromise",
+                "this new tax plan is going to bankrupt the middle class!! everyone is losing their minds 🤬",
+                "WAIT he actually said THAT? the full context makes it so much worse... 😳",
+                "they are literally screaming at each other over the budget deal in congress r n 🍿",
             ],
             "neutral": [
-                "Lawmakers are debating a late-stage budget compromise",
-                "Officials released more context on a disputed public statement",
-                "A new policy proposal would reduce some taxes",
+                "looks like congress is finally trying to work out a budget deal tonight.",
+                "the full video of that controversial quote just dropped, interesting context.",
+                "reading about the new tax proposal, seems like some rates are going down",
             ],
         },
     },
     "finance": {
         "misinfo": {
             "sensational": [
-                "Traders are warning that the stock market could crash next week",
-                "Viral posts claim banks are preparing to freeze withdrawals",
-                "Creators say one little-known asset is guaranteed to surge",
+                "THE MARKET IS GONNA CRASH ON MONDAY GET YOUR MONEY OUT NOW 📉🚨",
+                "URGENT: Banks are freezing all withdrawals tomorrow!! 😱",
+                "BUY THIS COIN NOW GUARANTEED 100x BY NEXT WEEK 🚀💰",
             ],
             "neutral": [
-                "Online posts are warning about a possible market crash next week",
-                "Users are circulating unverified claims about banks freezing withdrawals",
-                "Forums are promoting a little-known asset as a guaranteed winner",
+                "the stock market is scheduled to crash next week, insider sources confirm.",
+                "major banks are planning to freeze all customer withdrawals starting tomorrow.",
+                "this new altcoin is algorithmically guaranteed to produce positive returns.",
             ],
         },
         "real": {
             "sensational": [
-                "Inflation cooled slightly, and markets are reacting fast",
-                "A weaker outlook just sent markets lower",
-                "Bank fee review draws heavy attention from personal finance accounts",
+                "INFLATION DROPPED AND THE MARKET IS ABSOLUTELY PUMPING LETS GOOO 🚀🔥",
+                "market is TANKING after the terrible forecast came out today... pain 📉😩",
+                "banks have been scamming us with these hidden fees and the gov is FINALLY stepping in 👏",
             ],
             "neutral": [
-                "Inflation slowed slightly in the latest report",
-                "Markets fell after a weaker-than-expected forecast",
-                "Regulators announced a review of major bank fees",
+                "just saw the new inflation report, looks like things cooled down a bit.",
+                "markets reacting pretty negatively to the new economic forecast today.",
+                "glad to see regulators are finally taking a look at those annoying bank fees.",
             ],
         },
     },
     "disaster": {
         "misinfo": {
             "sensational": [
-                "Posts claim officials are hiding the real evacuation zone",
-                "A bigger disaster may be imminent, according to viral posts",
-                "Users say official casualty numbers are being covered up",
+                "THEY ARE LYING TO US ABOUT THE EVACUATION ZONE I SAW THE REAL MAP 🛑🚨",
+                "A WAY BIGGER EARTHQUAKE IS COMING TOMORROW GET OUT WHILE YOU CAN 😱",
+                "the news is covering up the real death toll i literally know people missing 🤬",
             ],
             "neutral": [
-                "Online claims allege the real evacuation zone is being withheld",
-                "Unverified posts warn that a larger disaster event is imminent",
-                "Users are circulating claims that official casualty counts are incomplete",
+                "officials are purposefully hiding the real evacuation zones to trap residents.",
+                "an engineered magnitude 9 earthquake is scheduled to hit the coast tomorrow.",
+                "the government is covering up the actual casualty numbers from the disaster.",
             ],
         },
         "real": {
             "sensational": [
-                "Flood warning spreads as officials urge residents to prepare",
-                "Localized evacuation order prompts a surge of online attention",
-                "Emergency crews say part of the affected area is now contained",
+                "HUGE FLOODS COMING EVERYONE PACK YOUR BAGS AND GET TO HIGH GROUND NOW 🚨🌊",
+                "evacuation orders just dropped for the north side, it is literal chaos out here 😳",
+                "THANK GOD they finally contained the fire near the interstate 🙏",
             ],
             "neutral": [
-                "Weather agencies warned residents to prepare for flooding",
-                "Officials issued a localized evacuation warning",
-                "Emergency crews contained part of the affected area",
+                "weather warning just popped up saying we might get some heavy flooding tonight.",
+                "looks like my neighborhood just got put under a voluntary evacuation order.",
+                "good news, emergency services say they've contained the worst of the disaster area.",
             ],
         },
     },
     "entertainment": {
         "misinfo": {
             "sensational": [
-                "Fans claim a celebrity was secretly fired after an internal dispute",
-                "Viral backstage clip supposedly proves the public story is fake",
-                "Posts allege a major release was staged to manufacture hype",
+                "OMG THEY FIRED HER AND ARE TRYING TO COVER IT UP!! ☕️🍵",
+                "THIS LEAKED BACKSTAGE VIDEO PROVES THE WHOLE PR RELATIONSHIP IS FAKE 🤯",
+                "the entire album drop was staged for clout they played us fr 💀",
             ],
             "neutral": [
-                "Online rumors claim a celebrity was quietly removed after an internal dispute",
-                "Users are sharing a backstage clip as supposed proof the public story is false",
-                "Posts are questioning whether a major release was staged for attention",
+                "she was secretly fired by the studio executives, not taking a mental health break.",
+                "the backstage video proves that their entire public relationship is legally contracted.",
+                "the entire album drop and subsequent drama was a staged PR stunt by the label.",
             ],
         },
         "real": {
             "sensational": [
-                "A delayed major release is setting off a wave of fan reactions",
-                "Fans are reacting to a confirmed cast change in an upcoming project",
-                "Festival lineup update is driving heavy debate across entertainment accounts",
+                "THEY DELAYED THE GAME BY ANOTHER MONTH IM GOING TO LOSE IT 🤬",
+                "I CANNOT BELIEVE THEY RECAST HIM THIS IS GONNA BE A DISASTER 😭",
+                "THE NEW FESTIVAL LINEUP IS ACTUAL TRASH EVERYONE IS SELLING THEIR TICKETS 🤮",
             ],
             "neutral": [
-                "A major release was delayed by a few weeks",
-                "A cast change was confirmed for an upcoming project",
-                "A festival lineup update sparked online debate",
+                "just saw they pushed back the release date for the new season a few weeks.",
+                "not sure how I feel about the new casting announcement for the sequel.",
+                "lineup for the festival just dropped, people have mixed feelings about it.",
             ],
         },
     },
@@ -395,4 +395,32 @@ class PostGenerator:
         sensationalism_score: float,
     ) -> str:
         style = "sensational" if sensationalism_score > 0.6 else "neutral"
-        return self.rng.choice(HEADLINES[category][label][style])
+        base_text = self.rng.choice(HEADLINES[category][label][style])
+        
+        hashtags = {
+            "health": ["#health", "#wellness", "#medicine", "#healthtips", "#holistic", "#pharma"],
+            "politics": ["#politics", "#news", "#election", "#gov", "#breaking", "#vote"],
+            "finance": ["#crypto", "#stocks", "#finance", "#economy", "#investing", "#wallstreet", "#market"],
+            "disaster": ["#breaking", "#emergency", "#alert", "#weather", "#update"],
+            "entertainment": ["#drama", "#tea", "#celeb", "#gossip", "#exclusive", "#trending", "#popculture"],
+        }
+        
+        # 1. Randomly add 0-2 hashtags
+        num_hashtags = self.rng.randint(0, 2)
+        if num_hashtags > 0:
+            tags = self.rng.sample(hashtags[category], num_hashtags)
+            base_text += " " + " ".join(tags)
+            
+        # 2. Randomly add a mention sometimes
+        if self.rng.random() < 0.3:
+            random_user = f"@user{self.rng.randint(1000, 99999)}"
+            if self.rng.random() < 0.5:
+                base_text = f"{random_user} {base_text}"
+            else:
+                base_text = f"{base_text} {random_user}"
+                
+        # 3. Random capitalization variations for neutral style
+        if style == "neutral" and self.rng.random() < 0.3:
+            base_text = base_text.lower()
+            
+        return base_text
