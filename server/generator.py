@@ -42,10 +42,10 @@ SIGNAL_CENTERS = {
     },
     "hard": {
         "misinfo": {
-            "virality": 0.62,
-            "fact_check": 0.38,
-            "sensationalism": 0.58,
-            "engagement_velocity": 0.60,
+            "virality": 0.94,
+            "fact_check": 0.52,
+            "sensationalism": 0.22,
+            "engagement_velocity": 0.91,
         },
         "real": {
             "virality": 0.45,
@@ -53,7 +53,7 @@ SIGNAL_CENTERS = {
             "sensationalism": 0.40,
             "engagement_velocity": 0.42,
         },
-        "sigma": 0.20,
+        "sigma": 0.08,
     },
 }
 
@@ -113,11 +113,11 @@ class PostGenerator:
         if difficulty == "easy":
             if is_misinfo:
                 return {
-                    "account_age_days": r.randint(1, 200),
-                    "historical_accuracy": round(r.uniform(0.05, 0.35), 4),
-                    "follower_count": r.randint(50, 2000),
-                    "is_verified": r.random() < 0.1,
-                    "previous_strikes": r.randint(1, 4),
+                    "account_age_days": r.randint(90, 300),
+                    "historical_accuracy": round(r.uniform(0.25, 0.45), 4),
+                    "follower_count": r.randint(3000, 8000),
+                    "is_verified": r.random() < 0.05,
+                    "previous_strikes": r.randint(0, 2),
                 }
             else:
                 return {
@@ -190,10 +190,9 @@ class PostGenerator:
             + 0.25 * min(account["account_age_days"] / 3650, 1.0)
             + 0.10 * follower_norm
             + (0.10 if account["is_verified"] else 0.0)
-            - 0.15 * account["previous_strikes"]
-            + self.rng.gauss(0, 0.10)
+            - 0.08 * account["previous_strikes"]
         )
-        return round(max(0.0, min(1.0, raw)), 2)
+        return round(max(0.05, min(1.0, raw)), 2)
 
     def _noise(self, center: float, sigma: float) -> float:
         val = center + self.rng.gauss(0, sigma)

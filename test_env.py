@@ -140,67 +140,110 @@ def _summary_box(
     return "\n".join(lines)
 
 
-def _final_table(results: list[dict], w: int = W) -> str:
-    # results: list of {name, total, diff_stats, fpr, fnr, steps}
-    cols = ["Agent", "Total", "Easy", "Medium", "Hard", "FPR", "FNR"]
-    cw = [10, 10, 10, 10, 10, 10, 11]
+_SHORT_NAMES = {
+    "Heuristic Agent":          "Heuristic",
+    "Random Agent":             "Random",
+    "LLM Agent (gpt-oss-120b)": "LLM (gpt-oss-120b)",
+}
 
-    def val(r: dict, col: str) -> float | str:
-        if col == "Agent":   return r["name"]
-        if col == "Total":   return r["total"]
-        if col == "Easy":    return r["diff_stats"]["easy"]["reward"]
-        if col == "Medium":  return r["diff_stats"]["medium"]["reward"]
-        if col == "Hard":    return r["diff_stats"]["hard"]["reward"]
-        if col == "FPR":     return r["fpr"]
-        if col == "FNR":     return r["fnr"]
+# Column widths (total chars including padding)
+_CW = [21, 9, 9, 9, 9, 7, 7]
 
-    # find best per column (max for reward cols, min for FPR/FNR)
-    best: dict[str, float] = {}
-    for col in cols[1:]:
-        values = [val(r, col) for r in results]
-        best[col] = min(values) if col in ("FPR", "FNR") else max(values)
 
-    def fmt(v, col: str) -> str:
-        if col == "Agent":
-            return str(v)
-        if col in ("FPR", "FNR"):
-            s = f"{v:.2f}"
-        else:
-            s = f"{v:+.1f}"
-        if v == best[col]:
+def _final_table(results: list[dict]) -> str:
+    cw = _CW
+    top_border = "┌" + "┬".join("─" * w for w in cw) + "┐"
+    separator  = "├" + "┼".join("─" * w for w in cw) + "┤"
+    bot_border = "└" + "┴".join("─" * w for w in cw) + "┘"
+    inner_w    = sum(cw) + len(cw) - 1
+
+    def make_row(cells: list[str]) -> str:
+        return "│" + "│".join(cells) + "│"
+
+    def agent_cell(name: str) -> str:
+        short = _SHORT_NAMES.get(name, name)
+        return (" " + short).ljust(cw[0])
+
+    def num_cell(v: float, width: int, is_rate: bool, star: bool) -> str:
+        s = f"{v:.2f}" if is_rate else f"{v:+.1f}"
+        if star:
             s += "*"
-        return s
+        # rjust into (width - 2) then pad 1 space each side
+        return (" " + s.rjust(width - 2) + " ")
 
-    sep_row  = "╠" + "╦".join("═" * c for c in cw) + "╣"
-    top_row  = "╔" + "╦".join("═" * c for c in cw) + "╗"
-    mid_row  = "╠" + "╬".join("═" * c for c in cw) + "╣"
-    bot_row  = "╚" + "╩".join("═" * c for c in cw) + "╝"
+    def dash_cell(width: int) -> str:
+        return (" " + "-".rjust(width - 2) + " ")
 
-    def make_row(cells: list[str], border="║") -> str:
-        parts = [f" {cells[i]:<{cw[i]-1}}" for i in range(len(cells))]
-        return border + border.join(parts) + border
+    # Find best per numeric column
+    col_keys  = ["total", "easy", "medium", "hard", "fpr", "fnr"]
+    is_rate   = [False, False, False, False, True, True]
+    col_vals  = {
+        "total":  [r["total"] for r in results],
+        "easy":   [r["diff_stats"]["easy"]["reward"] for r in results],
+        "medium": [r["diff_stats"]["medium"]["reward"] for r in results],
+        "hard":   [r["diff_stats"]["hard"]["reward"] for r in results],
+        "fpr":    [r["fpr"] for r in results],
+        "fnr":    [r["fnr"] for r in results],
+    }
+    best = {k: (min(v) if k in ("fpr", "fnr") else max(v)) for k, v in col_vals.items()}
+
+    # Header row
+    hdr_cells = [
+        " Agent".ljust(cw[0]),
+        " Total".rjust(cw[1]),
+        " Easy".rjust(cw[2]),
+        " Medium".rjust(cw[3]),
+        " Hard".rjust(cw[4]),
+        " FPR".rjust(cw[5]),
+        " FNR".rjust(cw[6]),
+    ]
 
     lines = [
-        "╔" + "═" * (sum(cw) + len(cw) - 1) + "╗",
-        "║" + f"  Final Results".ljust(sum(cw) + len(cw) - 1) + "║",
-        top_row,
-        make_row(cols),
-        mid_row,
+        top_border,
+        "│" + "  FINAL RESULTS".ljust(inner_w) + "│",
+        separator,
+        make_row(hdr_cells),
+        separator,
     ]
+
     for r in results:
-        cells = [fmt(val(r, c), c) for c in cols]
+        vals = {
+            "total":  r["total"],
+            "easy":   r["diff_stats"]["easy"]["reward"],
+            "medium": r["diff_stats"]["medium"]["reward"],
+            "hard":   r["diff_stats"]["hard"]["reward"],
+            "fpr":    r["fpr"],
+            "fnr":    r["fnr"],
+        }
+        cells = [agent_cell(r["name"])]
+        for key, w, rate in zip(col_keys, cw[1:], is_rate):
+            cells.append(num_cell(vals[key], w, rate, vals[key] == best[key]))
         lines.append(make_row(cells))
-    lines.append(bot_row)
+
+    # Max possible row
+    lines.append(separator)
+    max_cells = [
+        " Max possible".ljust(cw[0]),
+        num_cell(20.0, cw[1], False, False),
+        num_cell(7.0,  cw[2], False, False),
+        num_cell(7.0,  cw[3], False, False),
+        num_cell(6.0,  cw[4], False, False),
+        dash_cell(cw[5]),
+        dash_cell(cw[6]),
+    ]
+    lines.append(make_row(max_cells))
+    lines.append(bot_border)
+
     return "\n".join(lines)
 
 
 # ── episode runner ─────────────────────────────────────────────────────────────
 
-def run_episode(env, policy, name: str) -> dict:
+def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
     print(f"\n{_box_top(name)}")
 
     t_start = time.time()
-    result = env.reset()
+    result = env.reset(seed=seed)
     obs = result.observation
     total_reward = 0.0
     step = 0
@@ -277,9 +320,9 @@ def main():
     print(f"\nConnecting to {base_url} ...")
 
     with MisinformationGymEnv(base_url=base_url).sync() as env:
-        heuristic = run_episode(env, simple_policy, "Heuristic Agent")
-        rnd       = run_episode(env, random_policy,  "Random Agent")
-        llm       = run_episode(env, llm_policy,     "LLM Agent (gpt-oss-120b)")
+        heuristic = run_episode(env, simple_policy, "Heuristic Agent",       seed=42)
+        rnd       = run_episode(env, random_policy,  "Random Agent",          seed=123)
+        llm       = run_episode(env, llm_policy,     "LLM Agent (gpt-oss-120b)", seed=7)
 
     print(f"\n{_final_table([heuristic, rnd, llm])}\n")
 

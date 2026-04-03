@@ -76,13 +76,14 @@ class MisinformationGymEnvironment(Environment):
             done=done,
         )
 
-    def reset(self) -> MisinformationGymObservation:
+    def reset(self, seed: int | None = None) -> MisinformationGymObservation:
         self._state = State(episode_id=str(uuid4()), step_count=0)
         self._total_reward = 0.0
         self._false_positives = 0
         self._false_negatives = 0
         self._total_decisions = 0
-        self._generator = PostGenerator(seed=self._seed_rng.randint(0, 2**32 - 1))
+        post_seed = seed if seed is not None else self._seed_rng.randint(0, 2**32 - 1)
+        self._generator = PostGenerator(seed=post_seed)
         difficulty = self._next_difficulty()
         self._current_post = self._generator.generate(difficulty)
         self._current_post["difficulty"] = difficulty
