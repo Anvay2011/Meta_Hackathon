@@ -233,6 +233,7 @@ class MisinformationGymEnvironment(Environment):
         self._reset_rubric()
         post_seed = seed if seed is not None else self._seed_rng.randint(0, 2**32 - 1)
         self._generator = PostGenerator(seed=post_seed)
+        self._generator.reset_episode()
         self._campaign = self._generator.create_campaign_plan(max_steps=self._max_steps)
         self._campaign_pending_impacts = []
         self._campaign_peak_exposure = self._campaign["exposure"]

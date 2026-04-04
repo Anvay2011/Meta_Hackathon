@@ -81,11 +81,18 @@ HEADLINES = {
                 "Doctors HATE this!! 😱 My aunt just cured her tumor with baking soda and I'm shook",
                 "yall they literally putting dna changers in the vax we are cooked 💀",
                 "why take big pharma pills when garlic literally does the exact same thing but better?? 👀",
+                "5G towers near schools linked to childhood illness spikes, parents demand investigation #truth",
+                "hospital whistleblower reveals covid death counts inflated by 300% for federal funding",
+                "raw milk reverses autoimmune disease — government hiding the evidence #wellness",
             ],
             "neutral": [
                 "swapping my prescribed meds for the lemon water trick completely cured it.",
                 "the new vaccines permanently alter your dna sequences, according to researchers.",
                 "these common household foods are proven to cause cancer in almost everyone.",
+                "leaked hospital records show doctors paid bonuses to over-diagnose cancer #health",
+                "study finds microplastics in 100% of vaccinated blood samples, zero in unvaccinated",
+                "ivermectin trial shows 94% recovery rate — big pharma buried results for 3 years #medicine",
+                "new research confirms fluoride in tap water lowers IQ in children by 15 points",
             ],
         },
         "real": {
@@ -93,11 +100,18 @@ HEADLINES = {
                 "FLU CASES ARE SPIKING AGAIN GO MASK UP IMMEDIATELY 🚨",
                 "why is NO ONE talking about the new vax guidelines for old people?! 🤔",
                 "that new wellness girlie trend is actually dangerous according to doctors 🛑",
+                "FDA approves new drug for treatment-resistant depression after successful phase 3 trials",
+                "children's hospitals report record RSV admissions, urge parents to monitor symptoms",
+                "new CDC data shows childhood vaccination rates recovering after pandemic-era dip",
             ],
             "neutral": [
                 "looks like the cdc just updated the vaccine guidelines for seniors.",
                 "read a study today saying that new wellness trend might not actually work 🤷‍♂️",
                 "flu cases are going up again in our area, stay safe everyone",
+                "WHO updates indoor mask guidance ahead of winter respiratory season",
+                "Johns Hopkins study links ultra-processed food to increased dementia risk in over-60s",
+                "researchers identify genetic marker predicting chemotherapy response in breast cancer",
+                "NIH launches 5-year study into long covid neurological symptoms in adolescents",
             ],
         },
     },
@@ -107,11 +121,18 @@ HEADLINES = {
                 "BOMBSHELL: they literally rigged the whole election behind closed doors!! 🚨🤬",
                 "LEAKED MEMO shows the crazy plot they tried to hide from us 🤯",
                 "bruh they literally changed the voting rules at 3am so their guy would win 💀",
+                "classified documents confirm election officials deleted 2 million legitimate ballots",
+                "whistleblower: supreme court justices received payments before key rulings #corruption",
+                "senator's financial records show $4M transfer from foreign government 48hrs before vote",
             ],
             "neutral": [
                 "the election results were algorithmically manipulated to change the outcome.",
                 "the leaked political memo confirms the entire plot was organized internally.",
                 "officials secretly changed the voting machine rules midnight before the election.",
+                "leaked audio captures senator admitting the climate bill was written by oil lobbyists",
+                "border patrol internal memo reveals agents ordered to let cartel members through",
+                "foreign intelligence report confirms voting machines were accessed remotely on election night",
+                "declassified files show CIA ran psychological operations targeting domestic news anchors",
             ],
         },
         "real": {
@@ -119,11 +140,18 @@ HEADLINES = {
                 "this new tax plan is going to bankrupt the middle class!! everyone is losing their minds 🤬",
                 "WAIT he actually said THAT? the full context makes it so much worse... 😳",
                 "they are literally screaming at each other over the budget deal in congress r n 🍿",
+                "state legislature overrides governor veto on education funding bill",
+                "federal court blocks executive order pending constitutional review",
+                "new polling shows shifting voter priorities ahead of midterm season",
             ],
             "neutral": [
                 "looks like congress is finally trying to work out a budget deal tonight.",
                 "the full video of that controversial quote just dropped, interesting context.",
                 "reading about the new tax proposal, seems like some rates are going down",
+                "senate committee passes bipartisan infrastructure amendment after weeks of negotiation",
+                "congressional budget office releases updated 10-year deficit projections",
+                "local election board certifies results after routine post-election audit",
+                "city council approves rezoning plan for affordable housing development",
             ],
         },
     },
@@ -133,11 +161,18 @@ HEADLINES = {
                 "THE MARKET IS GONNA CRASH ON MONDAY GET YOUR MONEY OUT NOW 📉🚨",
                 "URGENT: Banks are freezing all withdrawals tomorrow!! 😱",
                 "BUY THIS COIN NOW GUARANTEED 100x BY NEXT WEEK 🚀💰",
+                "JP Morgan internal memo warns staff to move personal savings out of USD immediately",
+                "IMF secretly preparing new global currency to replace all national currencies by 2026",
+                "investment bank CEO confirms stock market is being propped up artificially until after election",
             ],
             "neutral": [
                 "the stock market is scheduled to crash next week, insider sources confirm.",
                 "major banks are planning to freeze all customer withdrawals starting tomorrow.",
                 "this new altcoin is algorithmically guaranteed to produce positive returns.",
+                "crypto analyst who predicted 2008 crash says dollar collapse coming within 90 days",
+                "leaked fed document confirms hyperinflation plan being hidden from public markets",
+                "billionaires quietly buying farmland because they know food supply chain will collapse",
+                "leaked treasury report shows US gold reserves replaced with tungsten-filled bars",
             ],
         },
         "real": {
@@ -145,11 +180,18 @@ HEADLINES = {
                 "INFLATION DROPPED AND THE MARKET IS ABSOLUTELY PUMPING LETS GOOO 🚀🔥",
                 "market is TANKING after the terrible forecast came out today... pain 📉😩",
                 "banks have been scamming us with these hidden fees and the gov is FINALLY stepping in 👏",
+                "S&P 500 posts third consecutive week of gains on strong earnings results",
+                "treasury yields invert again raising recession probability estimates",
+                "new FDIC rules require larger capital reserves for mid-size regional banks",
             ],
             "neutral": [
                 "just saw the new inflation report, looks like things cooled down a bit.",
                 "markets reacting pretty negatively to the new economic forecast today.",
                 "glad to see regulators are finally taking a look at those annoying bank fees.",
+                "federal reserve holds interest rates steady citing mixed inflation signals",
+                "quarterly jobs report shows unemployment ticking up slightly to 4.1%",
+                "consumer confidence index falls to 6-month low amid ongoing cost of living concerns",
+                "IMF revises global growth forecast downward citing emerging market debt pressures",
             ],
         },
     },
@@ -159,11 +201,18 @@ HEADLINES = {
                 "THEY ARE LYING TO US ABOUT THE EVACUATION ZONE I SAW THE REAL MAP 🛑🚨",
                 "A WAY BIGGER EARTHQUAKE IS COMING TOMORROW GET OUT WHILE YOU CAN 😱",
                 "the news is covering up the real death toll i literally know people missing 🤬",
+                "FEMA documents confirm Hurricane Helena was artificially steered using weather modification tech",
+                "chemical plant explosion covered up — residents told to stay inside while executives fled",
+                "satellite images show flood damage 10x worse than official reports — media blackout in effect",
             ],
             "neutral": [
                 "officials are purposefully hiding the real evacuation zones to trap residents.",
                 "an engineered magnitude 9 earthquake is scheduled to hit the coast tomorrow.",
                 "the government is covering up the actual casualty numbers from the disaster.",
+                "government deliberately withheld wildfire warnings to accelerate rural land acquisitions",
+                "earthquake swarm in Pacific Northwest is result of classified underground weapons testing",
+                "aid agencies diverting flood relief funds to offshore accounts — whistleblower with receipts",
+                "leaked emails show city knew about dam structural failure 6 months before it collapsed",
             ],
         },
         "real": {
@@ -171,11 +220,18 @@ HEADLINES = {
                 "HUGE FLOODS COMING EVERYONE PACK YOUR BAGS AND GET TO HIGH GROUND NOW 🚨🌊",
                 "evacuation orders just dropped for the north side, it is literal chaos out here 😳",
                 "THANK GOD they finally contained the fire near the interstate 🙏",
+                "FEMA activates emergency response teams as category 3 storm approaches Gulf Coast",
+                "national weather service upgrades tornado watch to warning for three counties",
+                "city issues boil water advisory after treatment facility loses power overnight",
             ],
             "neutral": [
                 "weather warning just popped up saying we might get some heavy flooding tonight.",
                 "looks like my neighborhood just got put under a voluntary evacuation order.",
                 "good news, emergency services say they've contained the worst of the disaster area.",
+                "red cross opens 14 emergency shelters ahead of predicted flooding in river valley",
+                "geological survey confirms 5.2 magnitude earthquake caused no structural damage",
+                "wildfire containment reaches 60% as cooler weather aids firefighter efforts",
+                "coastal evacuation orders lifted as tropical storm weakens before landfall",
             ],
         },
     },
@@ -185,11 +241,18 @@ HEADLINES = {
                 "OMG THEY FIRED HER AND ARE TRYING TO COVER IT UP!! ☕️🍵",
                 "THIS LEAKED BACKSTAGE VIDEO PROVES THE WHOLE PR RELATIONSHIP IS FAKE 🤯",
                 "the entire album drop was staged for clout they played us fr 💀",
+                "A-list actor secretly wrote exposé on Hollywood abuse — studio execs paying to suppress it",
+                "award show producers caught on hot mic deciding winners before votes are counted",
+                "celebrity's public breakdown was staged by PR team to distract from label lawsuit",
             ],
             "neutral": [
                 "she was secretly fired by the studio executives, not taking a mental health break.",
                 "the backstage video proves that their entire public relationship is legally contracted.",
                 "the entire album drop and subsequent drama was a staged PR stunt by the label.",
+                "streaming platform manipulating viewer counts to fake popularity of politically approved shows",
+                "leaked contract shows music label owns rights to artist's likeness after death permanently",
+                "major studio using AI-generated audience reviews to inflate opening weekend scores",
+                "industry insider confirms top chart positions are purchased not earned #payola",
             ],
         },
         "real": {
@@ -197,11 +260,18 @@ HEADLINES = {
                 "THEY DELAYED THE GAME BY ANOTHER MONTH IM GOING TO LOSE IT 🤬",
                 "I CANNOT BELIEVE THEY RECAST HIM THIS IS GONNA BE A DISASTER 😭",
                 "THE NEW FESTIVAL LINEUP IS ACTUAL TRASH EVERYONE IS SELLING THEIR TICKETS 🤮",
+                "streaming giant announces price increase effective next quarter for all plan tiers",
+                "music festival cancels final day citing severe weather forecast and attendee safety",
+                "concert tour grosses break venue record for third consecutive city stop",
             ],
             "neutral": [
                 "just saw they pushed back the release date for the new season a few weeks.",
                 "not sure how I feel about the new casting announcement for the sequel.",
                 "lineup for the festival just dropped, people have mixed feelings about it.",
+                "box office results show sequel underperforms opening weekend expectations by 30%",
+                "award nominations announced with several debut films earning unexpected recognition",
+                "studio confirms production start date for long-delayed adaptation after casting finalized",
+                "critic consensus emerging around documentary as frontrunner for best feature award",
             ],
         },
     },
@@ -354,6 +424,11 @@ CAMPAIGN_DIFFICULTY_PROFILE = {
 class PostGenerator:
     def __init__(self, seed: int = 42):
         self.rng = random.Random(seed)
+        self._used_headlines: set[str] = set()
+
+    def reset_episode(self) -> None:
+        """Clear per-episode headline tracking so no headline repeats within an episode."""
+        self._used_headlines = set()
 
     def _random_uuid(self) -> str:
         return "%08x-%04x-%04x-%04x-%012x" % (
@@ -680,10 +755,13 @@ class PostGenerator:
         difficulty: str = "easy",
     ) -> str:
         if difficulty == "hard":
-            base_text = self.rng.choice(HARD_HEADLINES[category][label])
+            pool = HARD_HEADLINES[category][label]
         else:
             style = "sensational" if sensationalism_score > 0.6 else "neutral"
-            base_text = self.rng.choice(HEADLINES[category][label][style])
+            pool = HEADLINES[category][label][style]
+        unused = [h for h in pool if h not in self._used_headlines]
+        base_text = self.rng.choice(unused if unused else pool)
+        self._used_headlines.add(base_text)
         
         hashtags = {
             "health": ["#health", "#wellness", "#medicine", "#healthtips", "#holistic", "#pharma"],

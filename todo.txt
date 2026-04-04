@@ -1,5 +1,5 @@
 fix campain issues
 inference.py -> very umportant for evaluation
              -> tasks to be actually rewardable
+Problem 2 — Same headline appearing multiple times per episodeSteps 1 and 2 both show "Doctors HATE this!! 😱 My aunt just cured her tumor with baking soda." Steps 3 and 4 both show "looks like the cdc just updated the vaccine guidelines." Duplicate headlines in the same episode breaks immersion and makes the generator look shallow. You need at least 8–10 unique headline templates per category so repetition within a 20-step episode is unlikely.
 update readme
-test reproducibility
