@@ -1,4 +1,4 @@
-fix all issues and evaluate
-inference.py -> very umportant for evaluation
+fix all issues if any, understand and evaluate
+inference.py -> very important for evaluation
              -> tasks to be actually rewardable
 update readme
