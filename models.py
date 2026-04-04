@@ -23,6 +23,10 @@ class MisinformationGymObservation(Observation):
     campaign_length: int | None = None
     campaign_exposure_proxy: float | None = None
     campaign_containment_score: float | None = None
+    campaign_peak_exposure: float | None = None
+    campaign_final_exposure: float | None = None
+    campaign_time_to_containment: int | None = None
+    campaign_missed_harm: float | None = None
     step_reward: float | None = None
 
 

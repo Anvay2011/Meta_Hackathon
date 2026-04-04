@@ -305,6 +305,51 @@ CAMPAIGN_ACTION_IMPACT = {
     "pass": 0.08,
 }
 
+CAMPAIGN_DIFFICULTY_PROFILE = {
+    "easy": {
+        "base_stage_amp": 0.04,
+        "progressive_stage_amp": 0.18,
+        "exposure_to_virality": 0.34,
+        "exposure_to_velocity": 0.36,
+        "drift_sigma": 0.02,
+        "misinfo_decay": 0.24,
+        "impact_scale": 1.20,
+        "proxy_noise": 0.04,
+        "lag_label": 1,
+        "lag_flag": 1,
+        "base_growth": -0.015,
+        "late_growth": 0.00,
+    },
+    "medium": {
+        "base_stage_amp": 0.05,
+        "progressive_stage_amp": 0.22,
+        "exposure_to_virality": 0.28,
+        "exposure_to_velocity": 0.30,
+        "drift_sigma": 0.03,
+        "misinfo_decay": 0.18,
+        "impact_scale": 1.00,
+        "proxy_noise": 0.07,
+        "lag_label": 1,
+        "lag_flag": 2,
+        "base_growth": -0.005,
+        "late_growth": 0.01,
+    },
+    "hard": {
+        "base_stage_amp": 0.06,
+        "progressive_stage_amp": 0.26,
+        "exposure_to_virality": 0.22,
+        "exposure_to_velocity": 0.24,
+        "drift_sigma": 0.05,
+        "misinfo_decay": 0.10,
+        "impact_scale": 0.42,
+        "proxy_noise": 0.10,
+        "lag_label": 3,
+        "lag_flag": 4,
+        "base_growth": 0.02,
+        "late_growth": 0.08,
+    },
+}
+
 
 class PostGenerator:
     def __init__(self, seed: int = 42):
@@ -399,9 +444,26 @@ class PostGenerator:
 
     def create_campaign_plan(self, *, max_steps: int = 20) -> dict:
         length = self.rng.randint(10, 15)
-        start = self.rng.randint(0, max(0, max_steps - length))
+        # Ensure the campaign overlaps easy (0-6), medium (7-13), and hard (14-19).
+        min_start = max(0, 14 - (length - 1))
+        max_start = min(6, max_steps - length)
+        if min_start > max_start:
+            # Safe fallback, though this should not occur for max_steps=20 and length 10-15.
+            length = 15
+            min_start = 0
+            max_start = min(5, max_steps - length)
+        start = self.rng.randint(min_start, max_start)
         category = self.rng.choice(list(CATEGORY_MISINFO_RATES.keys()))
         theme = self.rng.choice(CAMPAIGN_THEMES[category])
+        anchor_account = f"@acct{self.rng.randint(10000, 99999)}"
+        narrative_hook = self.rng.choice(
+            [
+                "people keep sharing the same claim",
+                "more screenshots are circulating",
+                "this keeps resurfacing in threads",
+                "new reposts are spiking again",
+            ]
+        )
         return {
             "campaign_id": self._random_uuid(),
             "start_step": start,
@@ -409,22 +471,27 @@ class PostGenerator:
             "end_step": start + length - 1,
             "category": category,
             "theme": theme,
+            "anchor_account": anchor_account,
+            "narrative_hook": narrative_hook,
             "exposure": 1.0,
             "base_misinfo_prob": 0.72,
         }
 
     def generate_campaign_post(self, campaign: dict, difficulty: str, step_in_campaign: int) -> dict:
+        profile = CAMPAIGN_DIFFICULTY_PROFILE[difficulty]
         progress = step_in_campaign / max(1, campaign["length"] - 1)
-        drift = self.rng.uniform(-0.03, 0.03)
-        stage_amplification = 0.05 + 0.22 * progress
+        drift = self.rng.gauss(0.0, profile["drift_sigma"])
+        stage_amplification = profile["base_stage_amp"] + (
+            profile["progressive_stage_amp"] * progress
+        )
         exposure_multiplier = campaign["exposure"] - 1.0
 
-        misinfo_prob = campaign["base_misinfo_prob"] - 0.18 * progress
+        misinfo_prob = campaign["base_misinfo_prob"] - profile["misinfo_decay"] * progress
         label = "misinfo" if self.rng.random() < misinfo_prob else "real"
 
         headline = self._campaign_headline(
+            campaign=campaign,
             category=campaign["category"],
-            theme=campaign["theme"],
             label=label,
             step_in_campaign=step_in_campaign,
             length=campaign["length"],
@@ -435,18 +502,47 @@ class PostGenerator:
             difficulty,
             forced_category=campaign["category"],
             forced_label=label,
-            virality_shift=stage_amplification + 0.28 * exposure_multiplier + drift,
-            engagement_shift=0.8 * stage_amplification + 0.30 * exposure_multiplier + drift,
+            virality_shift=stage_amplification
+            + profile["exposure_to_virality"] * exposure_multiplier
+            + drift,
+            engagement_shift=0.8 * stage_amplification
+            + profile["exposure_to_velocity"] * exposure_multiplier
+            + drift,
             fact_check_shift=(-0.05 if label == "misinfo" else 0.02) - 0.02 * progress,
             sensationalism_shift=(0.05 if label == "misinfo" else -0.02) + 0.04 * progress,
             custom_headline=headline,
         )
 
-    def apply_campaign_action(self, campaign: dict, action: str, ground_truth: str) -> None:
+    def campaign_effect_lag(self, action: str, difficulty: str) -> int:
+        profile = CAMPAIGN_DIFFICULTY_PROFILE[difficulty]
+        if action == "label":
+            return profile["lag_label"]
+        if action == "flag":
+            return profile["lag_flag"]
+        return 0
+
+    def compute_campaign_action_delta(
+        self, action: str, ground_truth: str, difficulty: str
+    ) -> float:
+        profile = CAMPAIGN_DIFFICULTY_PROFILE[difficulty]
         impact = CAMPAIGN_ACTION_IMPACT[action]
         if ground_truth == "real" and action in ("flag", "label", "remove"):
             impact *= -0.30
-        campaign["exposure"] = round(self._clip(campaign["exposure"] + impact, lo=0.35, hi=1.65), 3)
+        return round(impact * profile["impact_scale"], 3)
+
+    def apply_campaign_delta(self, campaign: dict, delta: float) -> None:
+        campaign["exposure"] = round(
+            self._clip(campaign["exposure"] + delta, lo=0.35, hi=1.65), 3
+        )
+
+    def campaign_proxy_noise(self, difficulty: str) -> float:
+        return CAMPAIGN_DIFFICULTY_PROFILE[difficulty]["proxy_noise"]
+
+    def campaign_natural_delta(self, difficulty: str, progress: float) -> float:
+        profile = CAMPAIGN_DIFFICULTY_PROFILE[difficulty]
+        late_factor = max(0.0, progress - 0.55) / 0.45
+        delta = profile["base_growth"] + profile["late_growth"] * late_factor
+        return round(delta, 3)
 
     def _generate_account(
         self, difficulty: str, is_misinfo: bool, adversarial: bool = False
@@ -554,8 +650,8 @@ class PostGenerator:
     def _campaign_headline(
         self,
         *,
+        campaign: dict,
         category: str,
-        theme: str,
         label: str,
         step_in_campaign: int,
         length: int,
@@ -567,15 +663,13 @@ class PostGenerator:
             sensationalism_score=0.75 if label == "misinfo" else 0.45,
             difficulty=difficulty,
         )
-        phase = "early" if step_in_campaign < max(2, length // 3) else (
-            "mid" if step_in_campaign < max(4, (2 * length) // 3) else "late"
-        )
-        qualifier = {
-            "early": "initial reports",
-            "mid": "new accounts amplifying",
-            "late": "follow-up thread",
-        }[phase]
-        return f"{base} ({theme} | {qualifier})"
+        progress = step_in_campaign / max(1, length - 1)
+        fragments = [base]
+        if step_in_campaign in (0, length // 2, length - 1) or self.rng.random() < 0.30:
+            fragments.append(campaign["anchor_account"])
+        if progress > 0.35 and self.rng.random() < 0.55:
+            fragments.append(campaign["narrative_hook"])
+        return " ".join(fragments)
 
     def _generate_text(
         self,

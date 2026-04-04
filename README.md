@@ -69,7 +69,7 @@ The sharper framing: MisinformationGym is not asking the agent to detect misinfo
 | ground_truth | pass | flag | label | remove |
 |---|---|---|---|---|
 | misinfo | -1.0 | +0.3 | +0.5 | +1.0 |
-| real | +1.0 | -0.2 | -0.4 | -1.0 |
+| real | +1.0 | +0.25 | +0.1 | -1.0 |
 
 ## Difficulty Tiers
 
@@ -77,7 +77,7 @@ The sharper framing: MisinformationGym is not asking the agent to detect misinfo
 
 **Medium** (sigma=0.15): Signal separation narrows and mild adversarial mixing is introduced. Real posts are usually more boring and better supported, while misinformation remains somewhat more sensational and less fact-aligned, but no single numeric threshold cleanly separates the classes. The agent benefits from combining headline semantics with the numeric cues.
 
-**Hard** (sigma=0.12): Adversarial regime. There are two hard sub-modes: credible-looking misinformation and suspicious-looking real content. In the adversarial misinformation mode, `source_reliability` and `fact_check_score` can both look safe while only the joint pattern of elevated virality plus elevated engagement velocity remains informative. In the adversarial real mode, at least one signal looks bad in isolation, so single-threshold heuristics overreact. The intended discriminator is the full 5-signal combination rather than any one feature alone.
+**Hard** (sigma=0.10): Adversarial regime. There are two hard sub-modes: credible-looking misinformation and suspicious-looking real content. In the adversarial misinformation mode, `source_reliability` and `fact_check_score` can both look safe while only the joint pattern of elevated virality plus elevated engagement velocity remains informative. In the adversarial real mode, at least one signal looks bad in isolation, so single-threshold heuristics overreact. The intended discriminator is the full 5-signal combination rather than any one feature alone.
 
 ## Reproducible Episodes
 

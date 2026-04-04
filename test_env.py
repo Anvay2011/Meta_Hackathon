@@ -162,6 +162,11 @@ def _summary_box(
     budget_spent: float = 0.0,
     budget_start: float = 0.0,
     missed_posts: int = 0,
+    campaign_peak_exposure: float | None = None,
+    campaign_final_exposure: float | None = None,
+    campaign_time_to_containment: int | None = None,
+    campaign_missed_harm: float | None = None,
+    campaign_containment_score: float | None = None,
     w: int = W,
 ) -> str:
     inner = w - 2
@@ -203,6 +208,18 @@ def _summary_box(
     )
     if missed_posts > 0:
         lines.append(row("Missed posts :", f"{missed_posts} (budget exhausted)"))
+    if campaign_peak_exposure is not None:
+        lines.append(row("Campaign peak exposure :", f"{campaign_peak_exposure:.3f}"))
+    if campaign_final_exposure is not None:
+        lines.append(row("Campaign final exposure :", f"{campaign_final_exposure:.3f}"))
+    if campaign_time_to_containment is not None:
+        lines.append(
+            row("Time to containment :", f"step {campaign_time_to_containment}")
+        )
+    if campaign_missed_harm is not None:
+        lines.append(row("Campaign missed harm :", f"{campaign_missed_harm:.3f}"))
+    if campaign_containment_score is not None:
+        lines.append(row("Containment score :", f"{campaign_containment_score:.3f}"))
     lines.append(row("Time :", f"{elapsed:.1f}s"))
     lines.append(f"└{'─' * inner}┘")
     return "\n".join(lines)
@@ -340,14 +357,14 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
         expected_ground_truth = None
         if shadow_env is not None:
             if shadow_obs is None:
-                raise RuntimeError(
-                    "Shadow environment has no observation state."
-                )
+                raise RuntimeError("Shadow environment has no observation state.")
             if shadow_obs.headline != acted_obs.headline:
                 raise RuntimeError(
                     "Shadow environment desynced from environment; exact metrics are unreliable."
                 )
-            expected_ground_truth = shadow_env._current_post["ground_truth"]  # noqa: SLF001
+            expected_ground_truth = shadow_env._current_post[
+                "ground_truth"
+            ]  # noqa: SLF001
 
         action_str = policy(obs)
         action_cost = ACTION_COST[action_str]
@@ -403,10 +420,19 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
     fpr = false_positives / total_real if total_real > 0 else 0.0
     fnr = false_negatives / total_misinfo if total_misinfo > 0 else 0.0
     budget_spent = budget_start - obs.budget_remaining  # derive from env state
-    missed_posts = obs.posts_remaining if obs.budget_remaining <= 0 and obs.posts_remaining > 0 else 0
+    missed_posts = (
+        obs.posts_remaining
+        if obs.budget_remaining <= 0 and obs.posts_remaining > 0
+        else 0
+    )
+    campaign_peak_exposure = getattr(obs, "campaign_peak_exposure", None)
+    campaign_final_exposure = getattr(obs, "campaign_final_exposure", None)
+    campaign_time_to_containment = getattr(obs, "campaign_time_to_containment", None)
+    campaign_missed_harm = getattr(obs, "campaign_missed_harm", None)
+    campaign_containment_score = getattr(obs, "campaign_containment_score", None)
 
     print(
-        f"\n{_summary_box(total_reward, step, diff_stats, fpr, fnr, false_positives, total_real, false_negatives, total_misinfo, elapsed, budget_spent=budget_spent, budget_start=budget_start, missed_posts=missed_posts)}"
+        f"\n{_summary_box(total_reward, step, diff_stats, fpr, fnr, false_positives, total_real, false_negatives, total_misinfo, elapsed, budget_spent=budget_spent, budget_start=budget_start, missed_posts=missed_posts, campaign_peak_exposure=campaign_peak_exposure, campaign_final_exposure=campaign_final_exposure, campaign_time_to_containment=campaign_time_to_containment, campaign_missed_harm=campaign_missed_harm, campaign_containment_score=campaign_containment_score)}"
     )
     print(f"Final grader reward (rubric): {final_grader_reward:.3f}")
 
@@ -426,6 +452,11 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
         "budget_spent": budget_spent,
         "budget_start": budget_start,
         "missed_posts": missed_posts,
+        "campaign_peak_exposure": campaign_peak_exposure,
+        "campaign_final_exposure": campaign_final_exposure,
+        "campaign_time_to_containment": campaign_time_to_containment,
+        "campaign_missed_harm": campaign_missed_harm,
+        "campaign_containment_score": campaign_containment_score,
     }
 
 
@@ -438,9 +469,13 @@ def main():
     episode_seed = 42
 
     with MisinformationGymEnv(base_url=base_url).sync() as env:
-        heuristic = run_episode(env, simple_policy, "Heuristic Agent", seed=episode_seed)
+        heuristic = run_episode(
+            env, simple_policy, "Heuristic Agent", seed=episode_seed
+        )
         rnd = run_episode(env, random_policy, "Random Agent", seed=episode_seed)
-        llm = run_episode(env, llm_policy, "LLM Agent (gpt-oss-120b)", seed=episode_seed)
+        llm = run_episode(
+            env, llm_policy, "LLM Agent (gpt-oss-120b)", seed=episode_seed
+        )
 
     print(f"\n{_final_table([heuristic, rnd, llm])}\n")
 

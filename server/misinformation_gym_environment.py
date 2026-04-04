@@ -60,6 +60,11 @@ class MisinformationGymEnvironment(Environment):
         self._budget: float = 0.0
         self._posts_remaining: int = 0
         self._campaign: dict | None = None
+        self._campaign_pending_impacts: list[tuple[int, float]] = []
+        self._campaign_peak_exposure: float = 1.0
+        self._campaign_time_to_containment: int | None = None
+        self._campaign_missed_harm: float = 0.0
+        self._campaign_containment_threshold: float = 0.85
 
     def _next_difficulty(self) -> str:
         step = self._state.step_count
@@ -104,11 +109,19 @@ class MisinformationGymEnvironment(Environment):
             budget_remaining=self._budget,
             posts_remaining=self._posts_remaining,
             in_campaign=post.get("in_campaign", False),
-            campaign_id=post.get("campaign_id"),
+            campaign_id=None,
             campaign_step=post.get("campaign_step"),
             campaign_length=post.get("campaign_length"),
             campaign_exposure_proxy=post.get("campaign_exposure_proxy"),
             campaign_containment_score=campaign_containment_score,
+            campaign_peak_exposure=(
+                round(self._campaign_peak_exposure, 3) if self._campaign else None
+            ),
+            campaign_final_exposure=(
+                round(self._campaign["exposure"], 3) if self._campaign else None
+            ),
+            campaign_time_to_containment=self._campaign_time_to_containment,
+            campaign_missed_harm=round(self._campaign_missed_harm, 3),
             step_reward=step_reward,
         )
 
@@ -120,6 +133,7 @@ class MisinformationGymEnvironment(Environment):
         return None
 
     def _build_post_for_step(self, step_index: int, difficulty: str) -> dict:
+        self._apply_pending_campaign_impacts(step_index)
         campaign_step = self._campaign_position(step_index)
         if campaign_step is None or self._campaign is None:
             post = self._generator.generate(difficulty)
@@ -134,6 +148,11 @@ class MisinformationGymEnvironment(Environment):
             )
             return post
 
+        progress = (campaign_step - 1) / max(1, self._campaign["length"] - 1)
+        natural_delta = self._generator.campaign_natural_delta(difficulty, progress)
+        self._generator.apply_campaign_delta(self._campaign, natural_delta)
+        self._update_campaign_metrics(step_index)
+
         post = self._generator.generate_campaign_post(
             self._campaign, difficulty, campaign_step - 1
         )
@@ -141,19 +160,56 @@ class MisinformationGymEnvironment(Environment):
             0.0,
             min(
                 2.0,
-                self._campaign["exposure"] + self._generator.rng.uniform(-0.08, 0.08),
+                self._campaign["exposure"]
+                + self._generator.rng.gauss(
+                    0.0, self._generator.campaign_proxy_noise(difficulty)
+                ),
             ),
         )
         post.update(
             {
                 "in_campaign": True,
-                "campaign_id": self._campaign["campaign_id"],
+                "campaign_id": None,
                 "campaign_step": campaign_step,
                 "campaign_length": self._campaign["length"],
                 "campaign_exposure_proxy": round(exposure_proxy, 2),
             }
         )
         return post
+
+    def _apply_pending_campaign_impacts(self, step_index: int) -> None:
+        if self._campaign is None or not self._campaign_pending_impacts:
+            return
+        remaining: list[tuple[int, float]] = []
+        for due_step, delta in self._campaign_pending_impacts:
+            if due_step <= step_index:
+                self._generator.apply_campaign_delta(self._campaign, delta)
+            else:
+                remaining.append((due_step, delta))
+        self._campaign_pending_impacts = remaining
+        self._update_campaign_metrics(step_index)
+
+    def _update_campaign_metrics(self, step_index: int) -> None:
+        if self._campaign is None:
+            return
+        exposure = self._campaign["exposure"]
+        self._campaign_peak_exposure = max(self._campaign_peak_exposure, exposure)
+        campaign_step = self._campaign_position(step_index)
+        if (
+            campaign_step is not None
+            and self._campaign_time_to_containment is None
+            and exposure <= self._campaign_containment_threshold
+        ):
+            self._campaign_time_to_containment = campaign_step
+
+    def _remaining_campaign_posts(self, from_step_index: int) -> int:
+        if self._campaign is None:
+            return 0
+        count = 0
+        for idx in range(from_step_index, self._max_steps):
+            if self._campaign_position(idx) is not None:
+                count += 1
+        return count
 
     def _campaign_containment_score(self) -> float | None:
         if self._campaign is None:
@@ -178,6 +234,10 @@ class MisinformationGymEnvironment(Environment):
         post_seed = seed if seed is not None else self._seed_rng.randint(0, 2**32 - 1)
         self._generator = PostGenerator(seed=post_seed)
         self._campaign = self._generator.create_campaign_plan(max_steps=self._max_steps)
+        self._campaign_pending_impacts = []
+        self._campaign_peak_exposure = self._campaign["exposure"]
+        self._campaign_time_to_containment = None
+        self._campaign_missed_harm = 0.0
 
         # Reset budget based on task difficulty
         task_diff = self._current_task_difficulty()
@@ -201,7 +261,17 @@ class MisinformationGymEnvironment(Environment):
         cost = info["cost"]
 
         if self._current_post.get("in_campaign", False) and self._campaign is not None:
-            self._generator.apply_campaign_action(self._campaign, chosen, ground_truth)
+            difficulty = self._current_post["difficulty"]
+            delta = self._generator.compute_campaign_action_delta(
+                chosen, ground_truth, difficulty
+            )
+            lag = self._generator.campaign_effect_lag(chosen, difficulty)
+            if lag <= 0:
+                self._generator.apply_campaign_delta(self._campaign, delta)
+            else:
+                due_step = self._state.step_count + lag
+                self._campaign_pending_impacts.append((due_step, delta))
+            self._update_campaign_metrics(self._state.step_count)
 
         # Deduct action cost from budget
         self._budget = max(0.0, self._budget - cost)
@@ -223,11 +293,16 @@ class MisinformationGymEnvironment(Environment):
             missed_penalty = 0.75 * self._posts_remaining
             step_reward -= missed_penalty
             self._total_reward -= missed_penalty
+            remaining_campaign = self._remaining_campaign_posts(self._state.step_count)
+            if self._campaign is not None and remaining_campaign > 0:
+                self._campaign_missed_harm += remaining_campaign * self._campaign["exposure"]
 
         if done:
-            campaign_bonus = self._campaign_end_bonus()
-            step_reward += campaign_bonus
-            self._total_reward += campaign_bonus
+            # Only award containment bonus on natural episode completion.
+            if self._state.step_count >= self._max_steps:
+                campaign_bonus = self._campaign_end_bonus()
+                step_reward += campaign_bonus
+                self._total_reward += campaign_bonus
             containment_score = self._campaign_containment_score()
             self._current_post = None
             obs = MisinformationGymObservation(
@@ -251,6 +326,12 @@ class MisinformationGymEnvironment(Environment):
                 campaign_length=None,
                 campaign_exposure_proxy=None,
                 campaign_containment_score=containment_score,
+                campaign_peak_exposure=round(self._campaign_peak_exposure, 3),
+                campaign_final_exposure=(
+                    round(self._campaign["exposure"], 3) if self._campaign else None
+                ),
+                campaign_time_to_containment=self._campaign_time_to_containment,
+                campaign_missed_harm=round(self._campaign_missed_harm, 3),
                 step_reward=step_reward,
             )
             obs.reward = self._apply_rubric(action, obs)
