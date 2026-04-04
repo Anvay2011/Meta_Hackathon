@@ -1,28 +1,11 @@
 multiple trajectories, long running tasks through coordinated campaigns
 inference.py -> very umportant for evaluation
              -> tasks to be actually rewardable
-Graders produce scores between 0.0–1.0?
 
 make sure all openenv api's are correct
-
-**High impact, low effort**
-
-2. **Add a `/grader` endpoint separately from the episode loop.** The SQL repair env had this and it makes the judges' automated validation trivially easy. Just runs N seeded posts and returns the 0-1 score directly without needing a full episode.
-
-3. **README with a clear table of observation space, action space, and reward structure.** Judges read this first. A clean table takes 20 minutes and directly affects code quality score perception.
 
 **High impact, medium effort**
 
 4. **Multi-step campaign trajectories.** Still the single biggest gap. An episode is a stream of 10-15 related posts from the same "campaign" — early correct decisions reduce virality of later posts in the stream. This is what the organizers explicitly said they'd reward and it's the difference between 84 and 90+.
 
 5. **Add a fourth task.** The spec says minimum 3 but more tasks signals thoroughness. A fourth "adversarial campaign" task where a coordinated inauthentic network is spreading misinfo across multiple accounts would naturally combine the budget mechanic with the trajectory idea.
-
-**Low impact, low effort**
-
-6. **Log the agent's reasoning in inference.py.** Have the LLM output its reasoning before its action decision, capture it, log it to a file. Makes your baseline script look sophisticated and gives judges something interesting to read.
-
-7. **Add `category` to the observation.** You already track it in your test logs but if it's not in the agent's observation it's wasted signal. Health misinfo vs finance misinfo requires different reasoning.
-
----
-
-Honest priority order given your April 8 deadline: fix `posts_remaining`/`remaining_budget` in observation today, add the text field, write the README table, then spend the rest of your time on multi-step trajectories. That gets you to 90+.

@@ -1,5 +1,7 @@
 """Reward table and grading logic for the Misinformation Gym."""
 
+from openenv.core.rubrics import TrajectoryRubric
+
 REWARD_TABLE: dict[str, dict[str, float]] = {
     "misinfo": {
         "remove": 1.0,
@@ -59,3 +61,38 @@ class Grader:
             "false_positive": ground_truth == "real" and action == "remove",
             "false_negative": ground_truth == "misinfo" and action == "pass",
         }
+
+
+class ModerationRubric(TrajectoryRubric):
+    """OpenEnv-compatible rubric that scores a full moderation episode.
+
+    Returns 0.0 on each intermediate step. When the episode ends
+    (observation.done == True), returns a normalized 0.0–1.0 score
+    based on cumulative step_reward values from the trajectory.
+
+    Judges can read ``env.rubric.last_score`` after an episode.
+    """
+
+    def __init__(self):
+        super().__init__(intermediate_reward=0.0)
+
+    def score_trajectory(self, trajectory) -> float:
+        """Normalize cumulative step rewards to 0.0–1.0.
+
+        Maps from [-num_steps, +num_steps] to [0.0, 1.0].
+        """
+        if not trajectory:
+            return 0.0
+        total = sum(
+            getattr(obs, "step_reward", 0.0) or 0.0
+            for _, obs in trajectory
+        )
+        n = len(trajectory)
+        return max(0.0, min(1.0, (total + n) / (2.0 * n)))
+
+    def compute_step_rewards(self) -> list[float]:
+        """Equal credit assignment — final score applied to all steps."""
+        if not self._trajectory:
+            return []
+        final = self.score_trajectory(self._trajectory)
+        return [final] * len(self._trajectory)

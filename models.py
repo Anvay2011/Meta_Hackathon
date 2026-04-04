@@ -17,6 +17,7 @@ class MisinformationGymObservation(Observation):
     max_steps: int
     budget_remaining: float
     posts_remaining: int
+    step_reward: float | None = None
 
 
 class MisinformationGymAction(Action):

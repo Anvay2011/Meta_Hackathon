@@ -19,7 +19,7 @@ except ImportError:
     from models import MisinformationGymAction, MisinformationGymObservation
 
 from .generator import PostGenerator
-from .grader import TASK_BUDGET, Grader
+from .grader import TASK_BUDGET, Grader, ModerationRubric
 
 DIFFICULTIES = ["easy", "medium", "hard"]
 
@@ -42,7 +42,7 @@ class MisinformationGymEnvironment(Environment):
     SUPPORTS_CONCURRENT_SESSIONS: bool = True
 
     def __init__(self, seed: int | None = None):
-        super().__init__()
+        super().__init__(rubric=ModerationRubric())
         if seed is None:
             seed = random.randint(0, 2**32 - 1)
         self._seed_rng = random.Random(seed)
@@ -81,7 +81,10 @@ class MisinformationGymEnvironment(Environment):
         return "hard"
 
     def _make_observation(
-        self, post: dict, reward: float = 0.0, done: bool = False
+        self,
+        post: dict,
+        step_reward: float = 0.0,
+        done: bool = False,
     ) -> MisinformationGymObservation:
         return MisinformationGymObservation(
             post_id=post["post_id"],
@@ -95,10 +98,10 @@ class MisinformationGymEnvironment(Environment):
             difficulty=post["difficulty"],
             episode_step=self._state.step_count,
             max_steps=self._max_steps,
-            reward=reward,
             done=done,
             budget_remaining=self._budget,
             posts_remaining=self._posts_remaining,
+            step_reward=step_reward,
         )
 
     def reset(self, seed: int | None = None) -> MisinformationGymObservation:
@@ -107,6 +110,7 @@ class MisinformationGymEnvironment(Environment):
         self._false_positives = 0
         self._false_negatives = 0
         self._total_decisions = 0
+        self._reset_rubric()
         post_seed = seed if seed is not None else self._seed_rng.randint(0, 2**32 - 1)
         self._generator = PostGenerator(seed=post_seed)
 
@@ -128,7 +132,7 @@ class MisinformationGymEnvironment(Environment):
         chosen = action.action
 
         info = self._grader.info(ground_truth, chosen)
-        reward = info["reward"]
+        step_reward = info["reward"]
         cost = info["cost"]
 
         # Deduct action cost from budget
@@ -140,7 +144,7 @@ class MisinformationGymEnvironment(Environment):
         if info["false_negative"]:
             self._false_negatives += 1
 
-        self._total_reward += reward
+        self._total_reward += step_reward
 
         # Episode ends when all steps done OR budget exhausted
         budget_exhausted = self._budget <= 0 and self._posts_remaining > 0
@@ -149,12 +153,12 @@ class MisinformationGymEnvironment(Environment):
         # Penalise missed posts when budget runs out early
         if budget_exhausted and self._posts_remaining > 0:
             missed_penalty = 0.75 * self._posts_remaining
-            reward -= missed_penalty
+            step_reward -= missed_penalty
             self._total_reward -= missed_penalty
 
         if done:
             self._current_post = None
-            return MisinformationGymObservation(
+            obs = MisinformationGymObservation(
                 post_id="DONE",
                 headline="Episode complete",
                 category="entertainment",
@@ -166,16 +170,22 @@ class MisinformationGymEnvironment(Environment):
                 difficulty="easy",
                 episode_step=self._state.step_count,
                 max_steps=self._max_steps,
-                reward=reward,
                 done=True,
                 budget_remaining=self._budget,
                 posts_remaining=self._posts_remaining,
+                step_reward=step_reward,
             )
+            obs.reward = self._apply_rubric(action, obs)
+            return obs
 
         difficulty = self._next_difficulty()
         self._current_post = self._generator.generate(difficulty)
         self._current_post["difficulty"] = difficulty
-        return self._make_observation(self._current_post, reward=reward, done=False)
+        obs = self._make_observation(
+            self._current_post, step_reward=step_reward, done=False
+        )
+        obs.reward = self._apply_rubric(action, obs)
+        return obs
 
     @property
     def state(self) -> State:

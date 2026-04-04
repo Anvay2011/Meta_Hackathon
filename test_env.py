@@ -218,22 +218,7 @@ _SHORT_NAMES = {
 _CW = [21, 9, 9, 9, 9, 7, 7]
 
 
-def _compute_max_reward(seed: int) -> dict:
-    """Compute max possible reward per difficulty for a given seed."""
-    from server.grader import Grader as _Grader
-    gen = PostGenerator(seed=seed)
-    grader = _Grader()
-    diffs = ["easy"] * 7 + ["medium"] * 7 + ["hard"] * 6
-    totals = {d: 0.0 for d in ("easy", "medium", "hard")}
-    for d in diffs:
-        post = gen.generate(d)
-        best = "remove" if post["ground_truth"] == "misinfo" else "pass"
-        totals[d] += grader.grade(post["ground_truth"], best)
-    totals["total"] = sum(totals.values())
-    return totals
-
-
-def _final_table(results: list[dict], max_reward: dict | None = None) -> str:
+def _final_table(results: list[dict]) -> str:
     cw = _CW
     top_border = "┌" + "┬".join("─" * w for w in cw) + "┐"
     separator = "├" + "┼".join("─" * w for w in cw) + "┤"
@@ -303,19 +288,6 @@ def _final_table(results: list[dict], max_reward: dict | None = None) -> str:
             cells.append(num_cell(vals[key], w, rate, vals[key] == best[key]))
         lines.append(make_row(cells))
 
-    # Max possible row
-    lines.append(separator)
-    mr = max_reward or {"total": 0, "easy": 0, "medium": 0, "hard": 0}
-    max_cells = [
-        " Max possible".ljust(cw[0]),
-        num_cell(mr["total"], cw[1], False, False),
-        num_cell(mr["easy"], cw[2], False, False),
-        num_cell(mr["medium"], cw[3], False, False),
-        num_cell(mr["hard"], cw[4], False, False),
-        dash_cell(cw[5]),
-        dash_cell(cw[6]),
-    ]
-    lines.append(make_row(max_cells))
     lines.append(bot_border)
 
     return "\n".join(lines)
@@ -369,14 +341,16 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
         action_cost = ACTION_COST[action_str]
         result = env.step(MisinformationGymAction(action=action_str))
         obs = result.observation
-        reward = result.reward
+        step_reward = result.observation.step_reward
+        if step_reward is None:
+            step_reward = result.reward
         done = result.done
-        total_reward += reward
+        total_reward += step_reward
         step += 1
-        diff_stats[acted_obs.difficulty]["reward"] += reward
+        diff_stats[acted_obs.difficulty]["reward"] += step_reward
         diff_stats[acted_obs.difficulty]["steps"] += 1
 
-        outcome = _outcome(reward, action_str)
+        outcome = _outcome(step_reward, action_str)
         if expected_post is None:
             raise RuntimeError(
                 "run_episode requires a seed so metrics can use exact ground truth."
@@ -403,7 +377,7 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
             f"fact={acted_obs.fact_check_score:.2f} "
             f"sens={acted_obs.sensationalism_score:.2f} "
             f"vel={acted_obs.engagement_velocity:.2f} | "
-            f"action={action_str.upper():<6}  cost={action_cost}  reward={reward:+.1f}  "
+            f"action={action_str.upper():<6}  cost={action_cost}  reward={step_reward:+.1f}  "
             f"budget={budget_after:.0f}  posts_left={posts_after}  {outcome}"
         )
 
@@ -443,14 +417,12 @@ def main():
     print(f"\nConnecting to {base_url} ...")
     episode_seed = 42
 
-    max_reward = _compute_max_reward(episode_seed)
-
     with MisinformationGymEnv(base_url=base_url).sync() as env:
         heuristic = run_episode(env, simple_policy, "Heuristic Agent", seed=episode_seed)
         rnd = run_episode(env, random_policy, "Random Agent", seed=episode_seed)
         llm = run_episode(env, llm_policy, "LLM Agent (gpt-oss-120b)", seed=episode_seed)
 
-    print(f"\n{_final_table([heuristic, rnd, llm], max_reward=max_reward)}\n")
+    print(f"\n{_final_table([heuristic, rnd, llm])}\n")
 
 
 if __name__ == "__main__":
