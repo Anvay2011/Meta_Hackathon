@@ -38,6 +38,10 @@ TASK_BUDGET: dict[str, int] = {
     "hard": 22,
 }
 
+# Shared exposure bounds — used by apply_campaign_delta() and containment score.
+EXPOSURE_MIN: float = 0.35
+EXPOSURE_MAX: float = 1.65
+
 # Campaign containment bonus is applied on the terminal step in the environment.
 # Keep rubric normalization aligned with that extra reward range.
 CAMPAIGN_BONUS_MIN = -0.6

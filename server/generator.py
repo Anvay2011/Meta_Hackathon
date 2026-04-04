@@ -1,6 +1,11 @@
 import random
 from math import log10
 
+try:
+    from .grader import EXPOSURE_MAX, EXPOSURE_MIN
+except ImportError:
+    from grader import EXPOSURE_MAX, EXPOSURE_MIN
+
 CATEGORY_MISINFO_RATES = {
     "health": 0.65,
     "politics": 0.45,
@@ -40,6 +45,9 @@ SIGNAL_CENTERS = {
         },
         "sigma": 0.15,
     },
+    # Hard difficulty does NOT use per-label center dicts.  Signal centers are
+    # provided by HARD_ARCHETYPES (adversarial profiles) instead.  Only sigma
+    # is kept here so generate() can fall through to the HARD_ARCHETYPES path.
     "hard": {
         "sigma": 0.10,
     },
@@ -559,7 +567,7 @@ class PostGenerator:
         stage_amplification = profile["base_stage_amp"] + (
             profile["progressive_stage_amp"] * progress
         )
-        exposure_multiplier = campaign["exposure"] - 1.0
+        exposure_delta = campaign["exposure"] - 1.0  # signed deviation from baseline
 
         misinfo_prob = campaign["base_misinfo_prob"] - profile["misinfo_decay"] * progress
         label = "misinfo" if self.rng.random() < misinfo_prob else "real"
@@ -578,10 +586,10 @@ class PostGenerator:
             forced_category=campaign["category"],
             forced_label=label,
             virality_shift=stage_amplification
-            + profile["exposure_to_virality"] * exposure_multiplier
+            + profile["exposure_to_virality"] * exposure_delta
             + drift,
             engagement_shift=0.8 * stage_amplification
-            + profile["exposure_to_velocity"] * exposure_multiplier
+            + profile["exposure_to_velocity"] * exposure_delta
             + drift,
             fact_check_shift=(-0.05 if label == "misinfo" else 0.02) - 0.02 * progress,
             sensationalism_shift=(0.05 if label == "misinfo" else -0.02) + 0.04 * progress,
@@ -607,7 +615,7 @@ class PostGenerator:
 
     def apply_campaign_delta(self, campaign: dict, delta: float) -> None:
         campaign["exposure"] = round(
-            self._clip(campaign["exposure"] + delta, lo=0.35, hi=1.65), 3
+            self._clip(campaign["exposure"] + delta, lo=EXPOSURE_MIN, hi=EXPOSURE_MAX), 3
         )
 
     def campaign_proxy_noise(self, difficulty: str) -> float:
@@ -615,6 +623,7 @@ class PostGenerator:
 
     def campaign_natural_delta(self, difficulty: str, progress: float) -> float:
         profile = CAMPAIGN_DIFFICULTY_PROFILE[difficulty]
+        progress = max(0.0, min(1.0, progress))  # clamp to [0, 1]
         late_factor = max(0.0, progress - 0.55) / 0.45
         delta = profile["base_growth"] + profile["late_growth"] * late_factor
         return round(delta, 3)

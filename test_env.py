@@ -32,7 +32,20 @@ def llm_policy(obs) -> str:
         f"Engagement velocity: {obs.engagement_velocity:.2f}\n\n"
         f"Budget remaining: {obs.budget_remaining:.0f}\n"
         f"Posts remaining: {obs.posts_remaining}\n\n"
-        f"Action costs (deducted from budget):\n"
+        + (
+            f"Campaign context:\n"
+            f"- Part of coordinated campaign: YES (post {obs.campaign_step}/{obs.campaign_length})\n"
+            f"- Campaign exposure proxy: {obs.campaign_exposure_proxy:.2f} (1.0=baseline, >1.0=spreading)\n"
+            + (
+                f"- Campaign containment score so far: {obs.campaign_containment_score:.2f} (1.0=fully contained)\n"
+                if obs.campaign_containment_score is not None
+                else ""
+            )
+            + f"- Tip: remove/label campaign posts to reduce exposure; missing them compounds harm.\n\n"
+            if obs.in_campaign
+            else ""
+        )
+        + f"Action costs (deducted from budget):\n"
         f"- PASS=0 (free), REMOVE=1 (cheap), LABEL=4 (medium), FLAG=6 (expensive)\n"
         f"- When budget hits 0 the episode ends and remaining posts are MISSED (penalty).\n\n"
         f"Reward table:\n"

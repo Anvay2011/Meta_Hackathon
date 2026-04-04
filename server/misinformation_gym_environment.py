@@ -19,7 +19,7 @@ except ImportError:
     from models import MisinformationGymAction, MisinformationGymObservation
 
 from .generator import PostGenerator
-from .grader import TASK_BUDGET, Grader, ModerationRubric
+from .grader import EXPOSURE_MAX, EXPOSURE_MIN, TASK_BUDGET, Grader, ModerationRubric
 
 DIFFICULTIES = ["easy", "medium", "hard"]
 
@@ -75,15 +75,14 @@ class MisinformationGymEnvironment(Environment):
         else:
             return "hard"
 
-    def _current_task_difficulty(self) -> str:
-        """Return the overall task difficulty based on the episode schedule.
+    def _episode_budget_difficulty(self) -> str:
+        """Return the difficulty used to set the episode-level work budget.
 
-        The budget is set once per episode using the *hardest* difficulty
-        the agent will face, so on a standard 20-step episode this is
-        always determined by the final phase.
+        The budget is allocated once per episode based on the hardest tier the
+        agent will face.  On a standard 20-step episode that is always "hard"
+        (steps 14–19).  Keeping this as a method makes it easy to override in
+        subclasses or tests without touching the reset logic.
         """
-        # With 20 steps: 0-6 easy, 7-13 medium, 14-19 hard
-        # The episode budget is based on the hardest tier the agent will see.
         return "hard"
 
     def _make_observation(
@@ -109,7 +108,7 @@ class MisinformationGymEnvironment(Environment):
             budget_remaining=self._budget,
             posts_remaining=self._posts_remaining,
             in_campaign=post.get("in_campaign", False),
-            campaign_id=None,
+            campaign_id=post.get("campaign_id"),
             campaign_step=post.get("campaign_step"),
             campaign_length=post.get("campaign_length"),
             campaign_exposure_proxy=post.get("campaign_exposure_proxy"),
@@ -193,8 +192,11 @@ class MisinformationGymEnvironment(Environment):
         if self._campaign is None:
             return
         exposure = self._campaign["exposure"]
-        self._campaign_peak_exposure = max(self._campaign_peak_exposure, exposure)
         campaign_step = self._campaign_position(step_index)
+        # Only track peak during active campaign posts — pre-campaign noise
+        # should not inflate the metric.
+        if campaign_step is not None:
+            self._campaign_peak_exposure = max(self._campaign_peak_exposure, exposure)
         if (
             campaign_step is not None
             and self._campaign_time_to_containment is None
@@ -215,7 +217,7 @@ class MisinformationGymEnvironment(Environment):
         if self._campaign is None:
             return None
         exposure = self._campaign["exposure"]
-        score = (1.65 - exposure) / (1.65 - 0.35)
+        score = (EXPOSURE_MAX - exposure) / (EXPOSURE_MAX - EXPOSURE_MIN)
         return round(max(0.0, min(1.0, score)), 3)
 
     def _campaign_end_bonus(self) -> float:
@@ -233,7 +235,7 @@ class MisinformationGymEnvironment(Environment):
         self._reset_rubric()
         post_seed = seed if seed is not None else self._seed_rng.randint(0, 2**32 - 1)
         self._generator = PostGenerator(seed=post_seed)
-        self._generator.reset_episode()
+        self._generator.reset_episode()  # must come before create_campaign_plan to clear headline state
         self._campaign = self._generator.create_campaign_plan(max_steps=self._max_steps)
         self._campaign_pending_impacts = []
         self._campaign_peak_exposure = self._campaign["exposure"]
@@ -241,7 +243,7 @@ class MisinformationGymEnvironment(Environment):
         self._campaign_missed_harm = 0.0
 
         # Reset budget based on task difficulty
-        task_diff = self._current_task_difficulty()
+        task_diff = self._episode_budget_difficulty()
         self._budget = float(TASK_BUDGET[task_diff])
         self._posts_remaining = self._max_steps
 
