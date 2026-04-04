@@ -39,20 +39,40 @@ The sharper framing: MisinformationGym is not asking the agent to detect misinfo
 |---|---|---|
 | `headline` | Synthetic template-generated post text correlated with category and style signals, but not a real dataset sample | string |
 | `source_reliability` | Composite credibility score of the posting account, derived from account age, historical accuracy, follower count, verification status, and prior strikes | [0.0, 1.0] |
+| `account_age_bucket` | Categorical bucket for the posting account's age: accounts under 90 days are "new", 90–1000 days are "established", over 1000 days are "veteran". Hard adversarial posts intentionally use veteran accounts to defeat age-based heuristics. | "new" \| "established" \| "veteran" |
 | `virality_score` | Normalized measure of how rapidly the post is spreading relative to baseline traffic | [0.0, 1.0] |
 | `fact_check_score` | Estimated alignment with verified fact-check databases; higher means more consistent with established facts | [0.0, 1.0] |
 | `sensationalism_score` | Linguistic and structural indicators of emotionally charged or exaggerated framing | [0.0, 1.0] |
 | `engagement_velocity` | Rate of reactions, shares, and comments in the first observation window | [0.0, 1.0] |
+| `campaign_id` | Shared UUID for all posts that belong to the same coordinated misinformation campaign within the episode. Non-campaign posts have `null`. An agent that tracks which campaign_id values it has seen can use repeated exposure to infer that subsequent posts from the same campaign are highly likely to be misinformation — the coordinated inauthentic behavior signal. | string \| null |
 
-## The 5 Signals
+## The 6 Signals
 
 | Signal | What it represents | Range |
 |---|---|---|
 | `source_reliability` | Composite credibility score of the posting account, derived from account age, historical accuracy, follower count, verification status, and prior strikes | [0.0, 1.0] |
+| `account_age_bucket` | Categorical account age: "new" (<90 days), "established" (90–1000 days), "veteran" (>1000 days) | categorical |
 | `virality_score` | Normalized measure of how rapidly the post is spreading relative to baseline traffic | [0.0, 1.0] |
 | `fact_check_score` | Estimated alignment with verified fact-check databases; higher means more consistent with established facts | [0.0, 1.0] |
 | `sensationalism_score` | Linguistic and structural indicators of emotionally charged or exaggerated framing | [0.0, 1.0] |
 | `engagement_velocity` | Rate of reactions, shares, and comments in the first observation window | [0.0, 1.0] |
+
+## Budget Constraint
+
+MisinformationGym introduces a moderation budget constraint. Each action has a cost: remove costs 1, label costs 4, flag costs 6, pass costs 0. Agents that over-invest in expensive cautious actions exhaust their budget and miss subsequent posts entirely, incurring a large missed-harm penalty. This forces the agent to learn not just what to do but how expensive an action to take.
+
+| Action | Cost | Notes |
+|---|---|---|
+| `pass` | 0 | Free — automated, nothing happens |
+| `remove` | 1 | Cheap — one-click automated removal |
+| `label` | 4 | Requires a fact-checker to write and attach a label |
+| `flag` | 6 | Most expensive — sends to human review queue |
+
+The episode budget is 22 units. Missing a post when the budget runs dry costs 0.75 per missed post.
+
+## Coordinated Campaign Mechanic
+
+Every episode contains a coordinated misinformation campaign spanning 10–15 consecutive posts. All campaign posts share the same `campaign_id` UUID in their observation. A policy that tracks `campaign_id` across steps can infer that once it has seen a campaign post flagged as suspicious, subsequent posts from the same campaign are highly likely to also be misinformation — the coordinated inauthentic behavior signal. The campaign's exposure level evolves based on the agent's moderation decisions: removing campaign posts suppresses spread, while passing them lets exposure grow. A campaign containment bonus (up to ±0.6) is applied at episode end based on how well the agent suppressed the campaign.
 
 ## Category Misinfo Rates
 

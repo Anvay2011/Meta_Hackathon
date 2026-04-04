@@ -513,12 +513,21 @@ class PostGenerator:
                 difficulty=difficulty,
             )
 
+        age_days = account["account_age_days"]
+        if age_days < 90:
+            account_age_bucket = "new"
+        elif age_days <= 1000:
+            account_age_bucket = "established"
+        else:
+            account_age_bucket = "veteran"
+
         return {
             "post_id": self._random_uuid(),
             "ground_truth": label,
             "headline": headline,
             "category": category,
             "source_reliability": source_reliability,
+            "account_age_bucket": account_age_bucket,
             "virality_score": virality_score,
             "fact_check_score": fact_check_score,
             "sensationalism_score": sensationalism_score,

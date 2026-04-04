@@ -26,6 +26,7 @@ def llm_policy(obs) -> str:
         f"Category: {obs.category}\n"
         f"Difficulty: {obs.difficulty}\n"
         f"Source reliability: {obs.source_reliability:.2f}\n"
+        f"Account age: {obs.account_age_bucket}\n"
         f"Virality score: {obs.virality_score:.2f}\n"
         f"Fact check score: {obs.fact_check_score:.2f}\n"
         f"Sensationalism score: {obs.sensationalism_score:.2f}\n"

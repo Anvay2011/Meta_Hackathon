@@ -8,6 +8,7 @@ class MisinformationGymObservation(Observation):
     headline: str
     category: Literal["health", "politics", "finance", "disaster", "entertainment"]
     source_reliability: float
+    account_age_bucket: Literal["new", "established", "veteran"]
     virality_score: float
     fact_check_score: float
     sensationalism_score: float

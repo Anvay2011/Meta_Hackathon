@@ -97,6 +97,7 @@ class MisinformationGymEnvironment(Environment):
             headline=post["headline"],
             category=post["category"],
             source_reliability=post["source_reliability"],
+            account_age_bucket=post["account_age_bucket"],
             virality_score=post["virality_score"],
             fact_check_score=post["fact_check_score"],
             sensationalism_score=post["sensationalism_score"],
@@ -168,7 +169,7 @@ class MisinformationGymEnvironment(Environment):
         post.update(
             {
                 "in_campaign": True,
-                "campaign_id": None,
+                "campaign_id": self._campaign["campaign_id"],
                 "campaign_step": campaign_step,
                 "campaign_length": self._campaign["length"],
                 "campaign_exposure_proxy": round(exposure_proxy, 2),
@@ -313,6 +314,7 @@ class MisinformationGymEnvironment(Environment):
                 headline="Episode complete",
                 category="entertainment",
                 source_reliability=0.0,
+                account_age_bucket="established",
                 virality_score=0.0,
                 fact_check_score=0.0,
                 sensationalism_score=0.0,
