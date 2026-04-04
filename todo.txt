@@ -1,7 +1,5 @@
-multiple trajectories, long running tasks through coordinated campaigns
+fix campain issues
 inference.py -> very umportant for evaluation
              -> tasks to be actually rewardable
 update readme
-reproducability
-
-**Multi-step campaign trajectories.** Still the single biggest gap. An episode is a stream of 10-15 related posts from the same "campaign" — early correct decisions reduce virality of later posts in the stream. This is what the organizers explicitly said they'd reward and it's the difference between 84 and 90+.
+test reproducibility
