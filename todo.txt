@@ -3,6 +3,8 @@ inference.py -> very umportant for evaluation
              -> tasks to be actually rewardable
 Graders produce scores between 0.0–1.0?
 
+make sure all openenv api's are correct
+
 **High impact, low effort**
 
 2. **Add a `/grader` endpoint separately from the episode loop.** The SQL repair env had this and it makes the judges' automated validation trivially easy. Just runs N seeded posts and returns the 0-1 score directly without needing a full episode.

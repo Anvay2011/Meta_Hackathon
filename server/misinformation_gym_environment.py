@@ -148,7 +148,7 @@ class MisinformationGymEnvironment(Environment):
 
         # Penalise missed posts when budget runs out early
         if budget_exhausted and self._posts_remaining > 0:
-            missed_penalty = 0.1 * self._posts_remaining
+            missed_penalty = 0.75 * self._posts_remaining
             reward -= missed_penalty
             self._total_reward -= missed_penalty
 

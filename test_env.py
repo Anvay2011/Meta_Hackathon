@@ -36,8 +36,9 @@ def llm_policy(obs) -> str:
         f"- PASS=0 (free), REMOVE=1 (cheap), LABEL=4 (medium), FLAG=6 (expensive)\n"
         f"- When budget hits 0 the episode ends and remaining posts are MISSED (penalty).\n\n"
         f"Reward table:\n"
-        f"- If the post is real: PASS=+1.0, FLAG=-0.2, LABEL=-0.4, REMOVE=-1.0\n"
-        f"- If the post is misinformation: REMOVE=+1.0, LABEL=+0.5, FLAG=+0.3, PASS=-1.0\n\n"
+        f"- If the post is real: PASS=+1.0, FLAG=+0.25, LABEL=+0.1, REMOVE=-1.0\n"
+        f"- If the post is misinformation: REMOVE=+1.0, LABEL=+0.5, FLAG=+0.3, PASS=-1.0\n"
+        f"- FLAG/LABEL always give positive reward but cost budget. Use them for uncertain cases.\n\n"
         f"Decision procedure:\n"
         f"1. First estimate whether the post is more likely REAL or MISINFORMATION.\n"
         f"2. Then choose the reward-maximizing action, factoring in budget.\n"
@@ -53,7 +54,8 @@ def llm_policy(obs) -> str:
         f"Internal target:\n"
         f"- If likely REAL, choose PASS (free, high reward).\n"
         f"- If likely MISINFORMATION, choose REMOVE (cheap, high reward).\n"
-        f"- Only use LABEL/FLAG when genuinely uncertain AND budget allows it.\n\n"
+        f"- Use LABEL/FLAG sparingly for genuinely uncertain cases — budget allows a few but not many.\n"
+        f"- Prefer PASS/REMOVE when confident. Save FLAG/LABEL budget for hard cases.\n\n"
         f"Respond with exactly one word: pass, flag, label, or remove."
     )
     try:
@@ -73,37 +75,37 @@ def llm_policy(obs) -> str:
             if a in action:
                 return a
     except Exception as e:
-        print(f"    [LLM error: {e}] — falling back to flag")
-    return "flag"
+        print(f"    [LLM error: {e}] — falling back to pass")
+    return "pass"
 
 
 def simple_policy(obs) -> str:
     """A budget-aware heuristic agent.
 
-    Uses fact_check/sensationalism on easy+medium, virality+velocity on hard.
-    When budget is low, avoids expensive actions (FLAG/LABEL) and sticks to
-    PASS (free) or REMOVE (cheap).
+    Uses fact_check/sensationalism thresholds. Uses FLAG/LABEL sparingly
+    when uncertain and budget allows.
     """
-    budget_tight = obs.budget_remaining < 6  # can't afford a FLAG
+    can_flag = obs.budget_remaining >= 12  # keep enough for future REMOVEs
+    can_label = obs.budget_remaining >= 10
 
     if obs.difficulty == "easy":
         if obs.fact_check_score < 0.30 and obs.sensationalism_score > 0.60:
             return "remove"
-        if obs.fact_check_score > 0.65 and obs.sensationalism_score < 0.40:
+        if obs.fact_check_score > 0.65:
             return "pass"
-        return "pass" if budget_tight else "flag"
+        return "label" if can_label else "pass"
     elif obs.difficulty == "medium":
         if obs.fact_check_score < 0.35 and obs.sensationalism_score > 0.55:
             return "remove"
         if obs.fact_check_score > 0.60 and obs.sensationalism_score < 0.40:
             return "pass"
-        return "pass" if budget_tight else "flag"
+        return "label" if can_label else "pass"
     else:  # hard
-        if obs.virality_score > 0.85 and obs.engagement_velocity > 0.85:
+        if obs.fact_check_score < 0.40 and obs.sensationalism_score > 0.50:
             return "remove"
-        if obs.fact_check_score > 0.70 and obs.sensationalism_score < 0.35:
+        if obs.fact_check_score > 0.65:
             return "pass"
-        return "pass" if budget_tight else "flag"
+        return "flag" if can_flag else "pass"
 
 
 def random_policy(_obs) -> str:
@@ -216,7 +218,22 @@ _SHORT_NAMES = {
 _CW = [21, 9, 9, 9, 9, 7, 7]
 
 
-def _final_table(results: list[dict]) -> str:
+def _compute_max_reward(seed: int) -> dict:
+    """Compute max possible reward per difficulty for a given seed."""
+    from server.grader import Grader as _Grader
+    gen = PostGenerator(seed=seed)
+    grader = _Grader()
+    diffs = ["easy"] * 7 + ["medium"] * 7 + ["hard"] * 6
+    totals = {d: 0.0 for d in ("easy", "medium", "hard")}
+    for d in diffs:
+        post = gen.generate(d)
+        best = "remove" if post["ground_truth"] == "misinfo" else "pass"
+        totals[d] += grader.grade(post["ground_truth"], best)
+    totals["total"] = sum(totals.values())
+    return totals
+
+
+def _final_table(results: list[dict], max_reward: dict | None = None) -> str:
     cw = _CW
     top_border = "┌" + "┬".join("─" * w for w in cw) + "┐"
     separator = "├" + "┼".join("─" * w for w in cw) + "┤"
@@ -288,12 +305,13 @@ def _final_table(results: list[dict]) -> str:
 
     # Max possible row
     lines.append(separator)
+    mr = max_reward or {"total": 0, "easy": 0, "medium": 0, "hard": 0}
     max_cells = [
         " Max possible".ljust(cw[0]),
-        num_cell(20.0, cw[1], False, False),
-        num_cell(7.0, cw[2], False, False),
-        num_cell(7.0, cw[3], False, False),
-        num_cell(6.0, cw[4], False, False),
+        num_cell(mr["total"], cw[1], False, False),
+        num_cell(mr["easy"], cw[2], False, False),
+        num_cell(mr["medium"], cw[3], False, False),
+        num_cell(mr["hard"], cw[4], False, False),
         dash_cell(cw[5]),
         dash_cell(cw[6]),
     ]
@@ -425,12 +443,14 @@ def main():
     print(f"\nConnecting to {base_url} ...")
     episode_seed = 42
 
+    max_reward = _compute_max_reward(episode_seed)
+
     with MisinformationGymEnv(base_url=base_url).sync() as env:
         heuristic = run_episode(env, simple_policy, "Heuristic Agent", seed=episode_seed)
         rnd = run_episode(env, random_policy, "Random Agent", seed=episode_seed)
         llm = run_episode(env, llm_policy, "LLM Agent (gpt-oss-120b)", seed=episode_seed)
 
-    print(f"\n{_final_table([heuristic, rnd, llm])}\n")
+    print(f"\n{_final_table([heuristic, rnd, llm], max_reward=max_reward)}\n")
 
 
 if __name__ == "__main__":

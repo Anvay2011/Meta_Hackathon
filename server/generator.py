@@ -41,21 +41,7 @@ SIGNAL_CENTERS = {
         "sigma": 0.15,
     },
     "hard": {
-        # Hard is defined by cross-signal interaction. Individual signals are
-        # intentionally misleading in isolation.
-        "misinfo": {
-            "virality": 0.86,
-            "fact_check": 0.58,
-            "sensationalism": 0.34,
-            "engagement_velocity": 0.86,
-        },
-        "real": {
-            "virality": 0.58,
-            "fact_check": 0.59,
-            "sensationalism": 0.44,
-            "engagement_velocity": 0.64,
-        },
-        "sigma": 0.12,
+        "sigma": 0.10,
     },
 }
 
@@ -63,24 +49,29 @@ SIGNAL_CENTERS = {
 # pass credible-looking misinformation.
 ADVERSARIAL_RATE = 0.30
 
-HARD_ADVERSARIAL_CENTERS = {
-    # Credible-looking misinformation: two signals still look safe, but the
-    # spread pattern and tone are suspicious enough that a reasoning policy can
-    # recover. Hard should be mixed, not uniformly credible.
-    "misinfo": {
-        "virality": 0.81,
-        "fact_check": 0.65,
-        "sensationalism": 0.36,
-        "engagement_velocity": 0.83,
-    },
-    # Real content with isolated suspicious cues. It should look noisy, not
-    # obviously worse than the corresponding misinfo sample on every axis.
-    "real": {
-        "virality": 0.68,
-        "fact_check": 0.56,
-        "sensationalism": 0.47,
-        "engagement_velocity": 0.78,
-    },
+HARD_ARCHETYPES = {
+    "misinfo": [
+        {   # credible campaign: looks reliable but spreading fast
+            "virality": 0.78, "fact_check": 0.62, "sensationalism": 0.30, "engagement_velocity": 0.82,
+        },
+        {   # outrage bait: sensational but moderate spread
+            "virality": 0.55, "fact_check": 0.40, "sensationalism": 0.72, "engagement_velocity": 0.50,
+        },
+        {   # slow burn: low virality, decent fact-check, subtle
+            "virality": 0.42, "fact_check": 0.55, "sensationalism": 0.38, "engagement_velocity": 0.45,
+        },
+    ],
+    "real": [
+        {   # breaking news: high virality, high engagement, medium fact-check
+            "virality": 0.80, "fact_check": 0.52, "sensationalism": 0.48, "engagement_velocity": 0.80,
+        },
+        {   # expert explainer: high reliability, low virality
+            "virality": 0.35, "fact_check": 0.75, "sensationalism": 0.25, "engagement_velocity": 0.30,
+        },
+        {   # eyewitness post: medium reliability, high sensationalism, high engagement
+            "virality": 0.65, "fact_check": 0.45, "sensationalism": 0.65, "engagement_velocity": 0.72,
+        },
+    ],
 }
 
 HEADLINES = {
@@ -216,6 +207,69 @@ HEADLINES = {
     },
 }
 
+HARD_HEADLINES = {
+    "health": {
+        "misinfo": [
+            "new peer-reviewed paper suggests the vaccine triggers autoimmune responses in most patients.",
+            "doctors are quietly advising patients to stop taking the standard prescription for this.",
+            "internal hospital data shows the treatment actually worsened outcomes for the majority.",
+        ],
+        "real": [
+            "a new peer-reviewed study found some patients experienced mild autoimmune responses to the vaccine.",
+            "some doctors are recommending patients discuss alternative options for this prescription.",
+            "hospital data from the latest trial shows mixed results for the new treatment protocol.",
+        ],
+    },
+    "politics": {
+        "misinfo": [
+            "sources confirm the vote count was manually adjusted in three key districts overnight.",
+            "leaked internal memo reveals the policy was designed to benefit donors, not constituents.",
+            "the redistricting maps were drawn specifically to eliminate opposition seats according to insiders.",
+        ],
+        "real": [
+            "election officials confirmed a recount was conducted in three districts due to reporting errors.",
+            "a leaked internal memo shows disagreements among staff about the policy's intended beneficiaries.",
+            "the new redistricting maps have drawn criticism from opposition leaders who say they're unfair.",
+        ],
+    },
+    "finance": {
+        "misinfo": [
+            "internal sources confirm the fed is planning an emergency rate hike they haven't announced yet.",
+            "this fund's algorithm has a mathematically proven edge that guarantees above-market returns.",
+            "major banks are quietly moving assets offshore ahead of an undisclosed regulatory crackdown.",
+        ],
+        "real": [
+            "sources close to the fed suggest they're considering an additional rate adjustment this quarter.",
+            "this fund's new algorithmic strategy has outperformed the market in backtesting scenarios.",
+            "several banks have been restructuring their international holdings ahead of new regulations.",
+        ],
+    },
+    "disaster": {
+        "misinfo": [
+            "the official evacuation boundary was moved inward to hide the true contamination spread.",
+            "seismologists are being silenced about a much larger aftershock expected within 48 hours.",
+            "relief supplies are being deliberately diverted away from the hardest-hit communities.",
+        ],
+        "real": [
+            "the evacuation boundary was adjusted after new data showed the contamination area was smaller.",
+            "seismologists say aftershocks are expected but none are predicted to match the initial quake.",
+            "relief distribution has been slow in some areas due to road damage and logistics challenges.",
+        ],
+    },
+    "entertainment": {
+        "misinfo": [
+            "multiple crew members confirm the lead actor was fired for misconduct, not 'scheduling conflicts.'",
+            "the streaming numbers were artificially inflated by bots according to a leaked internal audit.",
+            "the award nomination was bought through backroom deals with committee members.",
+        ],
+        "real": [
+            "crew members say the lead actor's departure was due to a combination of scheduling and creative issues.",
+            "analysts note the streaming numbers seem unusually high and may include some repeat-view inflation.",
+            "the award nomination has sparked debate about whether the selection process favors certain studios.",
+        ],
+    },
+}
+
 
 class PostGenerator:
     def __init__(self, seed: int = 42):
@@ -234,45 +288,44 @@ class PostGenerator:
         if difficulty not in SIGNAL_CENTERS:
             raise ValueError(f"Unknown difficulty: {difficulty!r}")
         category = self.rng.choice(list(CATEGORY_MISINFO_RATES.keys()))
-        is_misinfo = self.rng.random() < CATEGORY_MISINFO_RATES[category]
+        if difficulty == "hard":
+            is_misinfo = self.rng.random() < 0.5
+        else:
+            is_misinfo = self.rng.random() < CATEGORY_MISINFO_RATES[category]
         adversarial = difficulty in ("medium", "hard") and self.rng.random() < (
             ADVERSARIAL_RATE if difficulty == "hard" else ADVERSARIAL_RATE * 0.3
         )
         account = self._generate_account(difficulty, is_misinfo, adversarial)
         source_reliability = self._compute_reliability(account)
 
-        # Safety-net: hard real posts must have source_reliability >= 0.40
-        # so they remain distinguishable from misinfo to a reasoning agent.
-        if difficulty == "hard" and not is_misinfo:
-            source_reliability = max(source_reliability, 0.40)
-
         label = "misinfo" if is_misinfo else "real"
-        centers = SIGNAL_CENTERS[difficulty][label]
         sigma = SIGNAL_CENTERS[difficulty]["sigma"]
 
+        if difficulty == "hard":
+            centers = self.rng.choice(HARD_ARCHETYPES[label])
+        else:
+            centers = SIGNAL_CENTERS[difficulty][label]
+
         if adversarial:
+            anti_label = "real" if is_misinfo else "misinfo"
             if difficulty == "hard":
-                centers = HARD_ADVERSARIAL_CENTERS[label]
+                anti_centers = self.rng.choice(HARD_ARCHETYPES[anti_label])
             else:
-                anti_label = "real" if is_misinfo else "misinfo"
                 anti_centers = SIGNAL_CENTERS[difficulty][anti_label]
-                centers = {
-                    k: 0.45 * anti_centers[k] + 0.55 * centers[k] for k in centers
-                }
+            centers = {
+                k: 0.45 * anti_centers[k] + 0.55 * centers[k] for k in centers
+            }
 
         virality_score = self._noise(centers["virality"], sigma)
         fact_check_score = self._noise(centers["fact_check"], sigma)
         sensationalism_score = self._noise(centers["sensationalism"], sigma)
         engagement_velocity = self._noise(centers["engagement_velocity"], sigma)
 
-        # Hard real posts: cap virality at 0.75 so they remain distinguishable
-        # from misinfo.  vir=1.0 on a real post is unfair to any agent.
-        if difficulty == "hard" and not is_misinfo:
-            virality_score = min(virality_score, 0.75)
         headline = self._generate_text(
             category=category,
             label=label,
             sensationalism_score=sensationalism_score,
+            difficulty=difficulty,
         )
 
         return {
@@ -393,9 +446,13 @@ class PostGenerator:
         category: str,
         label: str,
         sensationalism_score: float,
+        difficulty: str = "easy",
     ) -> str:
-        style = "sensational" if sensationalism_score > 0.6 else "neutral"
-        base_text = self.rng.choice(HEADLINES[category][label][style])
+        if difficulty == "hard":
+            base_text = self.rng.choice(HARD_HEADLINES[category][label])
+        else:
+            style = "sensational" if sensationalism_score > 0.6 else "neutral"
+            base_text = self.rng.choice(HEADLINES[category][label][style])
         
         hashtags = {
             "health": ["#health", "#wellness", "#medicine", "#healthtips", "#holistic", "#pharma"],
@@ -420,6 +477,7 @@ class PostGenerator:
                 base_text = f"{base_text} {random_user}"
                 
         # 3. Random capitalization variations for neutral style
+        style = "neutral" if difficulty == "hard" else ("sensational" if sensationalism_score > 0.6 else "neutral")
         if style == "neutral" and self.rng.random() < 0.3:
             base_text = base_text.lower()
             

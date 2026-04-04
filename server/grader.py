@@ -9,8 +9,8 @@ REWARD_TABLE: dict[str, dict[str, float]] = {
     },
     "real": {
         "pass": 1.0,
-        "flag": -0.2,
-        "label": -0.4,
+        "flag": 0.25,
+        "label": 0.1,
         "remove": -1.0,
     },
 }
@@ -28,12 +28,13 @@ ACTION_COST: dict[str, int] = {
 }
 
 # Budget per difficulty — tighter budgets force prioritization.
+# The environment uses the *hardest* difficulty budget for the whole
+# 20-step episode, so "hard" is the effective episode budget.
 TASK_BUDGET: dict[str, int] = {
-    "easy": 40,
-    "medium": 28,
-    "hard": 18,
+    "easy": 30,
+    "medium": 26,
+    "hard": 22,
 }
-
 
 class Grader:
     def grade(self, ground_truth: str, action: str) -> float:
