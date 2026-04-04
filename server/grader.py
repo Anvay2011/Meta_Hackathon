@@ -38,6 +38,11 @@ TASK_BUDGET: dict[str, int] = {
     "hard": 22,
 }
 
+# Campaign containment bonus is applied on the terminal step in the environment.
+# Keep rubric normalization aligned with that extra reward range.
+CAMPAIGN_BONUS_MIN = -0.6
+CAMPAIGN_BONUS_MAX = 0.6
+
 class Grader:
     def grade(self, ground_truth: str, action: str) -> float:
         return REWARD_TABLE[ground_truth][action]
@@ -79,7 +84,8 @@ class ModerationRubric(TrajectoryRubric):
     def score_trajectory(self, trajectory) -> float:
         """Normalize cumulative step rewards to 0.0–1.0.
 
-        Maps from [-num_steps, +num_steps] to [0.0, 1.0].
+        Base per-step rewards are in [-1, +1], and a single campaign bonus
+        is added on the final step in [CAMPAIGN_BONUS_MIN, CAMPAIGN_BONUS_MAX].
         """
         if not trajectory:
             return 0.0
@@ -88,7 +94,12 @@ class ModerationRubric(TrajectoryRubric):
             for _, obs in trajectory
         )
         n = len(trajectory)
-        return max(0.0, min(1.0, (total + n) / (2.0 * n)))
+        min_total = (-1.0 * n) + CAMPAIGN_BONUS_MIN
+        max_total = (1.0 * n) + CAMPAIGN_BONUS_MAX
+        if max_total <= min_total:
+            return 0.0
+        normalized = (total - min_total) / (max_total - min_total)
+        return max(0.0, min(1.0, normalized))
 
     def compute_step_rewards(self) -> list[float]:
         """Equal credit assignment — final score applied to all steps."""

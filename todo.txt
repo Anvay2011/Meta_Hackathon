@@ -1,9 +1,7 @@
 multiple trajectories, long running tasks through coordinated campaigns
 inference.py -> very umportant for evaluation
              -> tasks to be actually rewardable
+update readme
+reproducability
 
-**High impact, medium effort**
-
-4. **Multi-step campaign trajectories.** Still the single biggest gap. An episode is a stream of 10-15 related posts from the same "campaign" — early correct decisions reduce virality of later posts in the stream. This is what the organizers explicitly said they'd reward and it's the difference between 84 and 90+.
-
-5. **Add a fourth task.** The spec says minimum 3 but more tasks signals thoroughness. A fourth "adversarial campaign" task where a coordinated inauthentic network is spreading misinfo across multiple accounts would naturally combine the budget mechanic with the trajectory idea.
+**Multi-step campaign trajectories.** Still the single biggest gap. An episode is a stream of 10-15 related posts from the same "campaign" — early correct decisions reduce virality of later posts in the stream. This is what the organizers explicitly said they'd reward and it's the difference between 84 and 90+.

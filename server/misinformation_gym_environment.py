@@ -59,6 +59,7 @@ class MisinformationGymEnvironment(Environment):
         # Budget state — initialised properly on each reset()
         self._budget: float = 0.0
         self._posts_remaining: int = 0
+        self._campaign: dict | None = None
 
     def _next_difficulty(self) -> str:
         step = self._state.step_count
@@ -85,6 +86,7 @@ class MisinformationGymEnvironment(Environment):
         post: dict,
         step_reward: float = 0.0,
         done: bool = False,
+        campaign_containment_score: float | None = None,
     ) -> MisinformationGymObservation:
         return MisinformationGymObservation(
             post_id=post["post_id"],
@@ -101,8 +103,70 @@ class MisinformationGymEnvironment(Environment):
             done=done,
             budget_remaining=self._budget,
             posts_remaining=self._posts_remaining,
+            in_campaign=post.get("in_campaign", False),
+            campaign_id=post.get("campaign_id"),
+            campaign_step=post.get("campaign_step"),
+            campaign_length=post.get("campaign_length"),
+            campaign_exposure_proxy=post.get("campaign_exposure_proxy"),
+            campaign_containment_score=campaign_containment_score,
             step_reward=step_reward,
         )
+
+    def _campaign_position(self, step_index: int) -> int | None:
+        if self._campaign is None:
+            return None
+        if self._campaign["start_step"] <= step_index <= self._campaign["end_step"]:
+            return (step_index - self._campaign["start_step"]) + 1
+        return None
+
+    def _build_post_for_step(self, step_index: int, difficulty: str) -> dict:
+        campaign_step = self._campaign_position(step_index)
+        if campaign_step is None or self._campaign is None:
+            post = self._generator.generate(difficulty)
+            post.update(
+                {
+                    "in_campaign": False,
+                    "campaign_id": None,
+                    "campaign_step": None,
+                    "campaign_length": None,
+                    "campaign_exposure_proxy": None,
+                }
+            )
+            return post
+
+        post = self._generator.generate_campaign_post(
+            self._campaign, difficulty, campaign_step - 1
+        )
+        exposure_proxy = max(
+            0.0,
+            min(
+                2.0,
+                self._campaign["exposure"] + self._generator.rng.uniform(-0.08, 0.08),
+            ),
+        )
+        post.update(
+            {
+                "in_campaign": True,
+                "campaign_id": self._campaign["campaign_id"],
+                "campaign_step": campaign_step,
+                "campaign_length": self._campaign["length"],
+                "campaign_exposure_proxy": round(exposure_proxy, 2),
+            }
+        )
+        return post
+
+    def _campaign_containment_score(self) -> float | None:
+        if self._campaign is None:
+            return None
+        exposure = self._campaign["exposure"]
+        score = (1.65 - exposure) / (1.65 - 0.35)
+        return round(max(0.0, min(1.0, score)), 3)
+
+    def _campaign_end_bonus(self) -> float:
+        score = self._campaign_containment_score()
+        if score is None:
+            return 0.0
+        return round((score - 0.5) * 1.2, 3)
 
     def reset(self, seed: int | None = None) -> MisinformationGymObservation:
         self._state = State(episode_id=str(uuid4()), step_count=0)
@@ -113,6 +177,7 @@ class MisinformationGymEnvironment(Environment):
         self._reset_rubric()
         post_seed = seed if seed is not None else self._seed_rng.randint(0, 2**32 - 1)
         self._generator = PostGenerator(seed=post_seed)
+        self._campaign = self._generator.create_campaign_plan(max_steps=self._max_steps)
 
         # Reset budget based on task difficulty
         task_diff = self._current_task_difficulty()
@@ -120,7 +185,7 @@ class MisinformationGymEnvironment(Environment):
         self._posts_remaining = self._max_steps
 
         difficulty = self._next_difficulty()
-        self._current_post = self._generator.generate(difficulty)
+        self._current_post = self._build_post_for_step(0, difficulty)
         self._current_post["difficulty"] = difficulty
         return self._make_observation(self._current_post)
 
@@ -134,6 +199,9 @@ class MisinformationGymEnvironment(Environment):
         info = self._grader.info(ground_truth, chosen)
         step_reward = info["reward"]
         cost = info["cost"]
+
+        if self._current_post.get("in_campaign", False) and self._campaign is not None:
+            self._generator.apply_campaign_action(self._campaign, chosen, ground_truth)
 
         # Deduct action cost from budget
         self._budget = max(0.0, self._budget - cost)
@@ -157,6 +225,10 @@ class MisinformationGymEnvironment(Environment):
             self._total_reward -= missed_penalty
 
         if done:
+            campaign_bonus = self._campaign_end_bonus()
+            step_reward += campaign_bonus
+            self._total_reward += campaign_bonus
+            containment_score = self._campaign_containment_score()
             self._current_post = None
             obs = MisinformationGymObservation(
                 post_id="DONE",
@@ -173,13 +245,19 @@ class MisinformationGymEnvironment(Environment):
                 done=True,
                 budget_remaining=self._budget,
                 posts_remaining=self._posts_remaining,
+                in_campaign=False,
+                campaign_id=None,
+                campaign_step=None,
+                campaign_length=None,
+                campaign_exposure_proxy=None,
+                campaign_containment_score=containment_score,
                 step_reward=step_reward,
             )
             obs.reward = self._apply_rubric(action, obs)
             return obs
 
         difficulty = self._next_difficulty()
-        self._current_post = self._generator.generate(difficulty)
+        self._current_post = self._build_post_for_step(self._state.step_count, difficulty)
         self._current_post["difficulty"] = difficulty
         obs = self._make_observation(
             self._current_post, step_reward=step_reward, done=False

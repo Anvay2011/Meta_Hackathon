@@ -7,7 +7,7 @@ import time
 from openai import OpenAI
 
 from misinformation_gym import MisinformationGymAction, MisinformationGymEnv
-from server.generator import PostGenerator
+from server.misinformation_gym_environment import MisinformationGymEnvironment
 from server.grader import ACTION_COST
 
 GROQ_CLIENT = OpenAI(
@@ -315,7 +315,11 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
     false_negatives = 0
     total_real = 0
     total_misinfo = 0
-    shadow_generator = PostGenerator(seed=seed) if seed is not None else None
+    shadow_env = None
+    shadow_obs = None
+    if seed is not None:
+        shadow_env = MisinformationGymEnvironment(seed=seed)
+        shadow_obs = shadow_env.reset(seed=seed)
     final_grader_reward = 0.0
 
     budget_start = obs.budget_remaining
@@ -333,13 +337,17 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
             print(f"\n{_diff_header(acted_obs.difficulty, count)}")
             prev_diff = acted_obs.difficulty
 
-        expected_post = None
-        if shadow_generator is not None:
-            expected_post = shadow_generator.generate(acted_obs.difficulty)
-            if expected_post["headline"] != acted_obs.headline:
+        expected_ground_truth = None
+        if shadow_env is not None:
+            if shadow_obs is None:
                 raise RuntimeError(
-                    "Shadow generator desynced from environment; exact metrics are unreliable."
+                    "Shadow environment has no observation state."
                 )
+            if shadow_obs.headline != acted_obs.headline:
+                raise RuntimeError(
+                    "Shadow environment desynced from environment; exact metrics are unreliable."
+                )
+            expected_ground_truth = shadow_env._current_post["ground_truth"]  # noqa: SLF001
 
         action_str = policy(obs)
         action_cost = ACTION_COST[action_str]
@@ -357,11 +365,11 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
         diff_stats[acted_obs.difficulty]["steps"] += 1
 
         outcome = _outcome(step_reward, action_str)
-        if expected_post is None:
+        if shadow_env is None:
             raise RuntimeError(
                 "run_episode requires a seed so metrics can use exact ground truth."
             )
-        is_misinfo = expected_post["ground_truth"] == "misinfo"
+        is_misinfo = expected_ground_truth == "misinfo"
         if is_misinfo:
             total_misinfo += 1
             if action_str == "pass":
@@ -370,6 +378,10 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
             total_real += 1
             if action_str in ("flag", "label", "remove"):
                 false_positives += 1
+
+        if shadow_env is not None:
+            shadow_result = shadow_env.step(MisinformationGymAction(action=action_str))
+            shadow_obs = shadow_result
 
         budget_after = obs.budget_remaining
         posts_after = obs.posts_remaining

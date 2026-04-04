@@ -17,6 +17,12 @@ class MisinformationGymObservation(Observation):
     max_steps: int
     budget_remaining: float
     posts_remaining: int
+    in_campaign: bool = False
+    campaign_id: str | None = None
+    campaign_step: int | None = None
+    campaign_length: int | None = None
+    campaign_exposure_proxy: float | None = None
+    campaign_containment_score: float | None = None
     step_reward: float | None = None
 
 

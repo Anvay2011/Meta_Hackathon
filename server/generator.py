@@ -270,6 +270,41 @@ HARD_HEADLINES = {
     },
 }
 
+CAMPAIGN_THEMES = {
+    "health": [
+        "miracle immunity protocol",
+        "suppressed treatment narrative",
+        "vaccine injury wave claim",
+    ],
+    "politics": [
+        "district fraud allegation",
+        "shadow memo narrative",
+        "vote tampering thread",
+    ],
+    "finance": [
+        "emergency liquidity freeze rumor",
+        "insider rate-hike leak",
+        "guaranteed-return strategy",
+    ],
+    "disaster": [
+        "hidden contamination map claim",
+        "aftershock certainty rumor",
+        "aid diversion accusation",
+    ],
+    "entertainment": [
+        "staged scandal campaign",
+        "bot-amplified numbers rumor",
+        "backroom award narrative",
+    ],
+}
+
+CAMPAIGN_ACTION_IMPACT = {
+    "remove": -0.16,
+    "label": -0.09,
+    "flag": -0.05,
+    "pass": 0.08,
+}
+
 
 class PostGenerator:
     def __init__(self, seed: int = 42):
@@ -284,11 +319,24 @@ class PostGenerator:
             self.rng.getrandbits(48),
         )
 
-    def generate(self, difficulty: str) -> dict:
+    def generate(
+        self,
+        difficulty: str,
+        *,
+        forced_category: str | None = None,
+        forced_label: str | None = None,
+        virality_shift: float = 0.0,
+        fact_check_shift: float = 0.0,
+        sensationalism_shift: float = 0.0,
+        engagement_shift: float = 0.0,
+        custom_headline: str | None = None,
+    ) -> dict:
         if difficulty not in SIGNAL_CENTERS:
             raise ValueError(f"Unknown difficulty: {difficulty!r}")
-        category = self.rng.choice(list(CATEGORY_MISINFO_RATES.keys()))
-        if difficulty == "hard":
+        category = forced_category or self.rng.choice(list(CATEGORY_MISINFO_RATES.keys()))
+        if forced_label is not None:
+            is_misinfo = forced_label == "misinfo"
+        elif difficulty == "hard":
             is_misinfo = self.rng.random() < 0.5
         else:
             is_misinfo = self.rng.random() < CATEGORY_MISINFO_RATES[category]
@@ -316,17 +364,26 @@ class PostGenerator:
                 k: 0.45 * anti_centers[k] + 0.55 * centers[k] for k in centers
             }
 
-        virality_score = self._noise(centers["virality"], sigma)
-        fact_check_score = self._noise(centers["fact_check"], sigma)
-        sensationalism_score = self._noise(centers["sensationalism"], sigma)
-        engagement_velocity = self._noise(centers["engagement_velocity"], sigma)
-
-        headline = self._generate_text(
-            category=category,
-            label=label,
-            sensationalism_score=sensationalism_score,
-            difficulty=difficulty,
+        virality_score = self._clip(self._noise(centers["virality"], sigma) + virality_shift)
+        fact_check_score = self._clip(
+            self._noise(centers["fact_check"], sigma) + fact_check_shift
         )
+        sensationalism_score = self._clip(
+            self._noise(centers["sensationalism"], sigma) + sensationalism_shift
+        )
+        engagement_velocity = self._clip(
+            self._noise(centers["engagement_velocity"], sigma) + engagement_shift
+        )
+
+        if custom_headline is not None:
+            headline = custom_headline
+        else:
+            headline = self._generate_text(
+                category=category,
+                label=label,
+                sensationalism_score=sensationalism_score,
+                difficulty=difficulty,
+            )
 
         return {
             "post_id": self._random_uuid(),
@@ -339,6 +396,57 @@ class PostGenerator:
             "sensationalism_score": sensationalism_score,
             "engagement_velocity": engagement_velocity,
         }
+
+    def create_campaign_plan(self, *, max_steps: int = 20) -> dict:
+        length = self.rng.randint(10, 15)
+        start = self.rng.randint(0, max(0, max_steps - length))
+        category = self.rng.choice(list(CATEGORY_MISINFO_RATES.keys()))
+        theme = self.rng.choice(CAMPAIGN_THEMES[category])
+        return {
+            "campaign_id": self._random_uuid(),
+            "start_step": start,
+            "length": length,
+            "end_step": start + length - 1,
+            "category": category,
+            "theme": theme,
+            "exposure": 1.0,
+            "base_misinfo_prob": 0.72,
+        }
+
+    def generate_campaign_post(self, campaign: dict, difficulty: str, step_in_campaign: int) -> dict:
+        progress = step_in_campaign / max(1, campaign["length"] - 1)
+        drift = self.rng.uniform(-0.03, 0.03)
+        stage_amplification = 0.05 + 0.22 * progress
+        exposure_multiplier = campaign["exposure"] - 1.0
+
+        misinfo_prob = campaign["base_misinfo_prob"] - 0.18 * progress
+        label = "misinfo" if self.rng.random() < misinfo_prob else "real"
+
+        headline = self._campaign_headline(
+            category=campaign["category"],
+            theme=campaign["theme"],
+            label=label,
+            step_in_campaign=step_in_campaign,
+            length=campaign["length"],
+            difficulty=difficulty,
+        )
+
+        return self.generate(
+            difficulty,
+            forced_category=campaign["category"],
+            forced_label=label,
+            virality_shift=stage_amplification + 0.28 * exposure_multiplier + drift,
+            engagement_shift=0.8 * stage_amplification + 0.30 * exposure_multiplier + drift,
+            fact_check_shift=(-0.05 if label == "misinfo" else 0.02) - 0.02 * progress,
+            sensationalism_shift=(0.05 if label == "misinfo" else -0.02) + 0.04 * progress,
+            custom_headline=headline,
+        )
+
+    def apply_campaign_action(self, campaign: dict, action: str, ground_truth: str) -> None:
+        impact = CAMPAIGN_ACTION_IMPACT[action]
+        if ground_truth == "real" and action in ("flag", "label", "remove"):
+            impact *= -0.30
+        campaign["exposure"] = round(self._clip(campaign["exposure"] + impact, lo=0.35, hi=1.65), 3)
 
     def _generate_account(
         self, difficulty: str, is_misinfo: bool, adversarial: bool = False
@@ -439,6 +547,35 @@ class PostGenerator:
     def _noise(self, center: float, sigma: float) -> float:
         val = center + self.rng.gauss(0, sigma)
         return round(max(0.0, min(1.0, val)), 2)
+
+    def _clip(self, value: float, lo: float = 0.0, hi: float = 1.0) -> float:
+        return round(max(lo, min(hi, value)), 2)
+
+    def _campaign_headline(
+        self,
+        *,
+        category: str,
+        theme: str,
+        label: str,
+        step_in_campaign: int,
+        length: int,
+        difficulty: str,
+    ) -> str:
+        base = self._generate_text(
+            category=category,
+            label=label,
+            sensationalism_score=0.75 if label == "misinfo" else 0.45,
+            difficulty=difficulty,
+        )
+        phase = "early" if step_in_campaign < max(2, length // 3) else (
+            "mid" if step_in_campaign < max(4, (2 * length) // 3) else "late"
+        )
+        qualifier = {
+            "early": "initial reports",
+            "mid": "new accounts amplifying",
+            "late": "follow-up thread",
+        }[phase]
+        return f"{base} ({theme} | {qualifier})"
 
     def _generate_text(
         self,
