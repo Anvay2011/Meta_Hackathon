@@ -215,7 +215,7 @@ _SHORT_NAMES = {
 }
 
 # Column widths (total chars including padding)
-_CW = [21, 9, 9, 9, 9, 7, 7]
+_CW = [21, 9, 9, 9, 9, 8, 7, 7]
 
 
 def _final_table(results: list[dict]) -> str:
@@ -243,13 +243,14 @@ def _final_table(results: list[dict]) -> str:
         return " " + "-".rjust(width - 2) + " "
 
     # Find best per numeric column
-    col_keys = ["total", "easy", "medium", "hard", "fpr", "fnr"]
-    is_rate = [False, False, False, False, True, True]
+    col_keys = ["total", "easy", "medium", "hard", "rubric", "fpr", "fnr"]
+    is_rate = [False, False, False, False, True, True, True]
     col_vals = {
         "total": [r["total"] for r in results],
         "easy": [r["diff_stats"]["easy"]["reward"] for r in results],
         "medium": [r["diff_stats"]["medium"]["reward"] for r in results],
         "hard": [r["diff_stats"]["hard"]["reward"] for r in results],
+        "rubric": [r["final_grader_reward"] for r in results],
         "fpr": [r["fpr"] for r in results],
         "fnr": [r["fnr"] for r in results],
     }
@@ -262,8 +263,9 @@ def _final_table(results: list[dict]) -> str:
         " Easy".rjust(cw[2]),
         " Medium".rjust(cw[3]),
         " Hard".rjust(cw[4]),
-        " FPR".rjust(cw[5]),
-        " FNR".rjust(cw[6]),
+        " Rubric".rjust(cw[5]),
+        " FPR".rjust(cw[6]),
+        " FNR".rjust(cw[7]),
     ]
 
     lines = [
@@ -280,6 +282,7 @@ def _final_table(results: list[dict]) -> str:
             "easy": r["diff_stats"]["easy"]["reward"],
             "medium": r["diff_stats"]["medium"]["reward"],
             "hard": r["diff_stats"]["hard"]["reward"],
+            "rubric": r["final_grader_reward"],
             "fpr": r["fpr"],
             "fnr": r["fnr"],
         }
@@ -313,6 +316,7 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
     total_real = 0
     total_misinfo = 0
     shadow_generator = PostGenerator(seed=seed) if seed is not None else None
+    final_grader_reward = 0.0
 
     budget_start = obs.budget_remaining
 
@@ -345,6 +349,8 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
         if step_reward is None:
             step_reward = result.reward
         done = result.done
+        if done:
+            final_grader_reward = result.reward
         total_reward += step_reward
         step += 1
         diff_stats[acted_obs.difficulty]["reward"] += step_reward
@@ -390,10 +396,12 @@ def run_episode(env, policy, name: str, seed: int | None = None) -> dict:
     print(
         f"\n{_summary_box(total_reward, step, diff_stats, fpr, fnr, false_positives, total_real, false_negatives, total_misinfo, elapsed, budget_spent=budget_spent, budget_start=budget_start, missed_posts=missed_posts)}"
     )
+    print(f"Final grader reward (rubric): {final_grader_reward:.3f}")
 
     return {
         "name": name,
         "total": total_reward,
+        "final_grader_reward": final_grader_reward,
         "steps": step,
         "diff_stats": diff_stats,
         "fpr": fpr,
