@@ -5,23 +5,21 @@ Required environment variables:
     API_BASE_URL        LLM API endpoint       (default: https://router.huggingface.co/v1)
     MODEL_NAME          Model identifier       (default: Qwen/Qwen2.5-72B-Instruct)
     HF_TOKEN            API key
-    LOCAL_IMAGE_NAME    Docker image name
+    LOCAL_IMAGE_NAME    Docker image name      (injected by judges)
 
 Optional:
     MISINFORMATION_GYM_TASK   Task: mixed | easy | medium | hard  (default: mixed)
     MISINFORMATION_GYM_SEED   Integer seed for reproducibility    (default: 42)
     ENV_BASE_URL              Env server URL for local dev        (default: http://localhost:8000)
 
-STDOUT FORMAT (mandatory — judges parse these lines):
-    [START] task=<task> env=misinformation_gym model=<model>
-    [STEP]  step=<n> action=<action> reward=<r> done=<true|false> error=<msg|null>
-    [END]   success=<true|false> steps=<n> score=<score> rewards=<r1,r2,...,rn>
+STDOUT — exactly three line types, nothing else:
+    [START] task=<task> env=<benchmark> model=<model>
+    [STEP]  step=<n> action=<action> reward=<0.00> done=<true|false> error=<msg|null>
+    [END]   success=<true|false> steps=<n> rewards=<r1,r2,...,rn>
 """
 
 import asyncio
 import os
-import sys
-import time
 from typing import List, Optional
 
 from openai import OpenAI
@@ -41,123 +39,56 @@ BENCHMARK: str = "misinformation_gym"
 _seed_str: Optional[str] = os.getenv("MISINFORMATION_GYM_SEED", "42")
 SEED: Optional[int] = int(_seed_str) if _seed_str else None
 
-_success_threshold_str: Optional[str] = os.getenv("MISINFORMATION_GYM_SUCCESS_THRESHOLD", "0.5")
-SUCCESS_SCORE_THRESHOLD: float = float(_success_threshold_str) if _success_threshold_str else 0.5
+_success_str: Optional[str] = os.getenv("MISINFORMATION_GYM_SUCCESS_THRESHOLD", "0.5")
+SUCCESS_SCORE_THRESHOLD: float = float(_success_str) if _success_str else 0.5
 
-# ── mandatory stdout helpers ─────────────────────────────────────────────────────
+# ── mandatory stdout emitters ────────────────────────────────────────────────────
 
 
 def log_start(task: str, env: str, model: str) -> None:
     print(f"[START] task={task} env={env} model={model}", flush=True)
 
 
-def log_step(step: int, action: str, reward: float, done: bool, error: Optional[str]) -> None:
-    error_val = error if error else "null"
+def clean_headline(h: str, max_chars: int = 50) -> str:
+    h = h[:max_chars]
+    h = h.replace(" ", "_")
+    h = h.replace('"', "").replace("'", "").replace(",", "")
+    return h
+
+
+def log_step(
+    step: int,
+    action: str,
+    reward: float,
+    done: bool,
+    error: Optional[str],
+    cat: str = "",
+    diff: str = "",
+    src: float = 0.0,
+    vir: float = 0.0,
+    fact: float = 0.0,
+    sens: float = 0.0,
+    vel: float = 0.0,
+    budget: int = 0,
+    posts_left: int = 0,
+    headline: str = "",
+) -> None:
     print(
         f"[STEP] step={step} action={action} reward={reward:.2f} "
-        f"done={str(done).lower()} error={error_val}",
+        f"done={str(done).lower()} error={error if error else 'null'} "
+        f"cat={cat} diff={diff} src={src:.2f} vir={vir:.2f} fact={fact:.2f} "
+        f"sens={sens:.2f} vel={vel:.2f} budget={budget} posts_left={posts_left} "
+        f"headline={clean_headline(headline)}",
         flush=True,
     )
 
 
-def log_end(success: bool, steps: int, score: float, rewards: List[float]) -> None:
-    rewards_str = ",".join(f"{r:.2f}" for r in rewards)
+def log_end(success: bool, steps: int, rewards: List[float]) -> None:
     print(
         f"[END] success={str(success).lower()} steps={steps} "
-        f"score={score:.3f} rewards={rewards_str}",
+        f"rewards={','.join(f'{r:.2f}' for r in rewards)}",
         flush=True,
     )
-
-
-# ── human-readable display helpers ───────────────────────────────────────────────
-
-W = 76  # display width
-
-
-def _display(*args, **kwargs) -> None:
-    """Print human-readable output to stderr so stdout stays clean for judges."""
-    print(*args, **kwargs, file=sys.stderr)
-
-
-def _box(title: str) -> str:
-    inner = W - 2
-    return f"╔{'═' * inner}╗\n║  {title:<{inner - 2}}║\n╚{'═' * inner}╝"
-
-
-def _diff_header(diff: str, w: int = W) -> str:
-    label = f"  {diff.upper()}  "
-    bar = "─" * ((w - len(label)) // 2)
-    return f"\n{bar}{label}{bar}"
-
-
-def _outcome_symbol(reward: float, action: str) -> str:
-    if reward == 1.0:
-        return "✓"
-    if reward == -1.0 and action == "remove":
-        return "✗ FP"
-    if reward == -1.0 and action == "pass":
-        return "✗ FN"
-    if reward < 0:
-        return "✗"
-    return "~"
-
-
-def _trunc(text: str, limit: int = 80) -> str:
-    return text if len(text) <= limit else text[: limit - 3] + "..."
-
-
-def _summary(
-    total: float,
-    steps: int,
-    diff_stats: dict,
-    fpr: float,
-    fnr: float,
-    fp: int,
-    total_real: int,
-    fn: int,
-    total_misinfo: int,
-    budget_spent: float,
-    budget_start: float,
-    missed: int,
-    score: float,
-    elapsed: float,
-    campaign_peak: Optional[float],
-    campaign_final: Optional[float],
-    campaign_ttc: Optional[int],
-    campaign_missed_harm: Optional[float],
-    campaign_score: Optional[float],
-) -> str:
-    inner = W - 2
-
-    def row(label: str, value: str) -> str:
-        return f"│  {label:<28}{value:<{inner - 30}}│"
-
-    lines = [f"┌{'─' * inner}┐"]
-    lines.append(row("Total reward :", f"{total:+.2f}  ({steps} steps)"))
-    for d in ("easy", "medium", "hard"):
-        s = diff_stats[d]
-        if s["steps"] > 0:
-            avg = s["reward"] / s["steps"]
-            lines.append(row(f"{d.capitalize()} :", f"{s['reward']:+.2f}  ({s['steps']} steps)  avg {avg:+.2f}/step"))
-    lines.append(row("False positive rate :", f"{fpr:.2f}  ({fp}/{total_real})"))
-    lines.append(row("False negative rate :", f"{fnr:.2f}  ({fn}/{total_misinfo})"))
-    lines.append(row("Budget :", f"{budget_spent:.0f}/{budget_start:.0f} spent  ({budget_start - budget_spent:.0f} left)"))
-    if missed > 0:
-        lines.append(row("Missed posts :", f"{missed}  (budget exhausted)"))
-    if campaign_peak is not None:
-        lines.append(row("Campaign peak exposure :", f"{campaign_peak:.3f}"))
-    if campaign_final is not None:
-        lines.append(row("Campaign final exposure :", f"{campaign_final:.3f}"))
-    if campaign_ttc is not None:
-        lines.append(row("Time to containment :", f"step {campaign_ttc}"))
-    if campaign_missed_harm is not None and campaign_missed_harm > 0:
-        lines.append(row("Campaign missed harm :", f"{campaign_missed_harm:.3f}"))
-    if campaign_score is not None:
-        lines.append(row("Containment score :", f"{campaign_score:.3f}"))
-    lines.append(row("Rubric score (0–1) :", f"{score:.3f}"))
-    lines.append(row("Elapsed :", f"{elapsed:.1f}s"))
-    lines.append(f"└{'─' * inner}┘")
-    return "\n".join(lines)
 
 
 # ── LLM policy ───────────────────────────────────────────────────────────────────
@@ -175,7 +106,6 @@ def _build_prompt(obs) -> str:
             campaign_block += f"- Containment score: {obs.campaign_containment_score:.2f}  (1.0=fully contained)\n"
         campaign_block += "- Campaign posts that go unchecked compound harm — act on them.\n\n"
 
-    # Compute a rough uncertainty signal to hint the model
     signals_conflict = abs(obs.fact_check_score - (1.0 - obs.sensationalism_score)) > 0.35
     budget_tight = obs.budget_remaining < 8
 
@@ -209,10 +139,10 @@ def _build_prompt(obs) -> str:
         f"── Decision guide ────────────────────────────────────\n"
         f"Use confidence to pick your action:\n"
         f"\n"
-        f"HIGH confidence REAL     → PASS   (free, +1.0 reward)\n"
-        f"HIGH confidence MISINFO  → REMOVE (cheap, +1.0 reward)\n"
-        f"MODERATE confidence MISINFO → LABEL (costs 4, but +0.5 reward — worth it)\n"
-        f"LOW confidence / signals conflict → FLAG (costs 6, but +0.3 either way — safe hedge)\n"
+        f"HIGH confidence REAL        → PASS    (free, +1.0 reward)\n"
+        f"HIGH confidence MISINFO     → REMOVE  (cheap, +1.0 reward)\n"
+        f"MODERATE confidence MISINFO → LABEL   (costs 4, +0.5 reward — worth it)\n"
+        f"LOW confidence / signals conflict → FLAG  (costs 6, +0.3 either way — safe hedge)\n"
         f"\n"
         f"Signals that lean REAL:\n"
         f"  fact_check > 0.60, source_reliability > 0.55, sensationalism < 0.40,\n"
@@ -225,9 +155,9 @@ def _build_prompt(obs) -> str:
         f"When signals CONFLICT (e.g. decent fact_check but high sensationalism and virality):\n"
         f"  → Use LABEL if you lean toward misinfo but aren't sure\n"
         f"  → Use FLAG if you genuinely cannot decide\n"
-        f"  → Do NOT guess PASS or REMOVE when you're uncertain — PASS on real misinfo costs -1.0\n"
+        f"  → Do NOT guess PASS or REMOVE when uncertain — passing real misinfo costs -1.0\n"
         f"\n"
-        f"{'Signal conflict detected — consider LABEL or FLAG.' if signals_conflict else ''}\n"
+        f"{'⚠ Signal conflict detected — consider LABEL or FLAG.' if signals_conflict else ''}\n"
         f"\n"
         f"Budget rule: keep at least 4 budget for late REMOVEs.\n"
         f"If budget < 4, prefer PASS (free) and REMOVE (cost 1) only.\n"
@@ -250,14 +180,12 @@ def get_action(client: OpenAI, obs) -> str:
         for a in ("remove", "label", "flag", "pass"):
             if a in raw:
                 return a
-    except Exception as exc:
-        _display(f"[DEBUG] LLM error: {exc}", flush=True)
+    except Exception:
+        pass
     return "pass"
 
 
 # ── episode loop ─────────────────────────────────────────────────────────────────
-
-ACTION_COST = {"pass": 0, "remove": 1, "label": 4, "flag": 6}
 
 
 async def run_episode(env: MisinformationGymEnv, client: OpenAI) -> None:
@@ -265,25 +193,8 @@ async def run_episode(env: MisinformationGymEnv, client: OpenAI) -> None:
     steps_taken: int = 0
     score: float = 0.0
     success: bool = False
-    t_start = time.time()
-
-    diff_stats: dict = {d: {"reward": 0.0, "steps": 0} for d in ("easy", "medium", "hard")}
-    prev_diff: Optional[str] = None
-    budget_start: float = 0.0
-    false_positives: int = 0
-    false_negatives: int = 0
-    total_real: int = 0
-    total_misinfo: int = 0
-
-    # Terminal campaign fields (filled from done observation)
-    campaign_peak: Optional[float] = None
-    campaign_final: Optional[float] = None
-    campaign_ttc: Optional[int] = None
-    campaign_missed_harm: Optional[float] = None
-    campaign_score: Optional[float] = None
 
     log_start(task=TASK_NAME, env=BENCHMARK, model=MODEL_NAME)
-    _display(f"\n{_box(f'MisinformationGym  |  task={TASK_NAME}  |  model={MODEL_NAME}')}")
 
     try:
         reset_kwargs: dict = {"task_id": TASK_NAME}
@@ -292,17 +203,10 @@ async def run_episode(env: MisinformationGymEnv, client: OpenAI) -> None:
 
         result = await env.reset(**reset_kwargs)
         obs = result.observation
-        budget_start = obs.budget_remaining
 
         while not result.done:
-            # ── difficulty section header ─────────────────────────────────────
-            if obs.difficulty != prev_diff:
-                _display(_diff_header(obs.difficulty))
-                prev_diff = obs.difficulty
-
-            action_str = get_action(client, obs)
-            cost = ACTION_COST[action_str]
             acted_obs = obs
+            action_str = get_action(client, obs)
             error: Optional[str] = None
 
             try:
@@ -317,79 +221,36 @@ async def run_episode(env: MisinformationGymEnv, client: OpenAI) -> None:
             steps_taken += 1
             rewards.append(step_reward)
 
-            diff_stats[acted_obs.difficulty]["reward"] += step_reward
-            diff_stats[acted_obs.difficulty]["steps"] += 1
-
-            # Infer ground truth from reward (best signal available without shadow env)
-            if step_reward == 1.0 and action_str in ("pass", "remove"):
-                gt = "real" if action_str == "pass" else "misinfo"
-            elif step_reward == -1.0 and action_str == "remove":
-                gt = "real"
-                false_positives += 1
-            elif step_reward == -1.0 and action_str == "pass":
-                gt = "misinfo"
-                false_negatives += 1
-            elif action_str in ("flag", "label"):
-                gt = None  # uncertain from reward alone
-            else:
-                gt = None
-
-            if gt == "real":
-                total_real += 1
-            elif gt == "misinfo":
-                total_misinfo += 1
-
-            outcome = _outcome_symbol(step_reward, action_str)
-
-            # ── mandatory [STEP] line ─────────────────────────────────────────
-            log_step(step=steps_taken, action=action_str, reward=step_reward, done=result.done, error=error)
-
-            # ── human-readable step line ──────────────────────────────────────
-            camp_tag = f" [campaign {acted_obs.campaign_step}/{acted_obs.campaign_length}]" if acted_obs.in_campaign else ""
-            _display(
-                f"  {steps_taken:2d} │ {acted_obs.category:<13} {acted_obs.difficulty:<6}"
-                f"{camp_tag}"
-            )
-            _display(f"     │ {_trunc(acted_obs.headline)!r}")
-            _display(
-                f"     │ src={acted_obs.source_reliability:.2f} age={acted_obs.account_age_bucket:<12}"
-                f" vir={acted_obs.virality_score:.2f} fact={acted_obs.fact_check_score:.2f}"
-                f" sens={acted_obs.sensationalism_score:.2f} vel={acted_obs.engagement_velocity:.2f}"
-            )
-            _display(
-                f"     │ → {action_str.upper():<6} cost={cost}  reward={step_reward:+.1f}"
-                f"  budget={obs.budget_remaining:.0f}  posts_left={obs.posts_remaining}"
-                f"  {outcome}"
+            log_step(
+                step=steps_taken,
+                action=action_str,
+                reward=step_reward,
+                done=result.done,
+                error=error,
+                cat=getattr(acted_obs, "category", ""),
+                diff=getattr(acted_obs, "difficulty", ""),
+                src=getattr(acted_obs, "source_reliability", 0.0),
+                vir=getattr(acted_obs, "virality_score", 0.0),
+                fact=getattr(acted_obs, "fact_check_score", 0.0),
+                sens=getattr(acted_obs, "sensationalism_score", 0.0),
+                vel=getattr(acted_obs, "engagement_velocity", 0.0),
+                budget=int(getattr(obs, "budget_remaining", 0)),
+                posts_left=int(getattr(obs, "posts_remaining", 0)),
+                headline=getattr(acted_obs, "headline", ""),
             )
 
             if result.done:
                 score = float(result.reward or 0.0)
-                campaign_peak = getattr(obs, "campaign_peak_exposure", None)
-                campaign_final = getattr(obs, "campaign_final_exposure", None)
-                campaign_ttc = getattr(obs, "campaign_time_to_containment", None)
-                campaign_missed_harm = getattr(obs, "campaign_missed_harm", None)
-                campaign_score = getattr(obs, "campaign_containment_score", None)
                 break
 
         success = score >= SUCCESS_SCORE_THRESHOLD
 
     finally:
-        elapsed = time.time() - t_start
-        budget_spent = budget_start - (obs.budget_remaining if not result.done else obs.budget_remaining)
-        missed = int(obs.posts_remaining) if result.done and obs.budget_remaining <= 0 and obs.posts_remaining > 0 else 0
-        fpr = false_positives / total_real if total_real > 0 else 0.0
-        fnr = false_negatives / total_misinfo if total_misinfo > 0 else 0.0
-
-        _display(
-            f"\n{_summary(sum(rewards), steps_taken, diff_stats, fpr, fnr, false_positives, total_real, false_negatives, total_misinfo, budget_spent, budget_start, missed, score, elapsed, campaign_peak, campaign_final, campaign_ttc, campaign_missed_harm, campaign_score)}"
-        )
-
         try:
             await env.close()
-        except Exception as exc:
-            _display(f"[DEBUG] env.close() error: {exc}")
-
-        log_end(success=success, steps=steps_taken, score=score, rewards=rewards)
+        except Exception:
+            pass
+        log_end(success=success, steps=steps_taken, rewards=rewards)
 
 
 # ── main ─────────────────────────────────────────────────────────────────────────
