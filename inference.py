@@ -2,10 +2,10 @@
 Inference script for MisinformationGym — Meta PyTorch / OpenEnv Hackathon.
 
 Required environment variables:
-    API_BASE_URL        LLM API endpoint       (default: https://api.groq.com/openai/v1)
-    MODEL_NAME          Model identifier       (default: openai/gpt-oss-120b)
+    API_BASE_URL        LLM API endpoint       (default: https://router.huggingface.co/v1)
+    MODEL_NAME          Model identifier       (default: Qwen/Qwen2.5-72B-Instruct)
     HF_TOKEN            API key
-    LOCAL_IMAGE_NAME    Docker image name      (injected by judges via from_docker_image())
+    LOCAL_IMAGE_NAME    Docker image name
 
 Optional:
     MISINFORMATION_GYM_TASK   Task: mixed | easy | medium | hard  (default: mixed)
@@ -30,16 +30,22 @@ from misinformation_gym import MisinformationGymAction, MisinformationGymEnv
 
 IMAGE_NAME: Optional[str] = os.getenv("LOCAL_IMAGE_NAME")
 API_KEY: Optional[str] = os.getenv("HF_TOKEN") or os.getenv("API_KEY")
-API_BASE_URL: str = os.getenv("API_BASE_URL", "https://api.groq.com/openai/v1")
-MODEL_NAME: str = os.getenv("MODEL_NAME", "openai/gpt-oss-120b")
+API_BASE_URL: str = os.getenv("API_BASE_URL", "https://router.huggingface.co/v1")
+MODEL_NAME: str = os.getenv("MODEL_NAME", "Qwen/Qwen2.5-72B-Instruct")
 TASK_NAME: str = os.getenv("MISINFORMATION_GYM_TASK", "mixed")
 ENV_BASE_URL: str = os.getenv("ENV_BASE_URL", "http://localhost:8000")
-BENCHMARK: str = "misinformation_gym"
 
-_seed_str: Optional[str] = os.getenv("MISINFORMATION_GYM_SEED")
+BENCHMARK: str = "MISINFORMATION_GYM"
+
+_seed_str: Optional[str] = os.getenv("MISINFORMATION_GYM_SEED", "42")
 SEED: Optional[int] = int(_seed_str) if _seed_str else None
 
-SUCCESS_SCORE_THRESHOLD: float = 0.5  # normalized rubric score in [0, 1]
+_success_threshold_str: Optional[str] = os.getenv(
+    "MISINFORMATION_GYM_SUCCESS_THRESHOLD", "0.5"
+)
+SUCCESS_SCORE_THRESHOLD: float = (
+    float(_success_threshold_str) if _success_threshold_str else 0.5
+)  # normalized rubric score in [0, 1]
 
 # ── mandatory stdout helpers ─────────────────────────────────────────────────────
 
@@ -221,7 +227,6 @@ async def main() -> None:
     client = OpenAI(base_url=API_BASE_URL, api_key=API_KEY)
 
     if IMAGE_NAME:
-        # Judges inject LOCAL_IMAGE_NAME — spin up the Docker container automatically.
         env = await MisinformationGymEnv.from_docker_image(IMAGE_NAME)
     else:
         # Local development: connect to a server already running at ENV_BASE_URL.
