@@ -1,4 +1,2 @@
-fix all issues if any, understand and evaluate
-inference.py -> very important for evaluation
-             -> tasks to be actually rewardable
+inference.py -> add other observations like budget, etc. make sure llm uses flag and remove as well.
 update readme
