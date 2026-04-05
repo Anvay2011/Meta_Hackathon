@@ -100,14 +100,14 @@ def _build_prompt(obs) -> str:
     campaign_block = ""
     if obs.in_campaign:
         campaign_block = (
-            f"Campaign context:\n"
-            f"- Part of coordinated campaign: YES (post {obs.campaign_step}/{obs.campaign_length})\n"
-            f"- Exposure proxy: {obs.campaign_exposure_proxy:.2f}  (1.0=baseline, >1.0=spreading fast)\n"
+            f"── Campaign ──────────────────────────────────────────\n"
+            f"COORDINATED CAMPAIGN post {obs.campaign_step}/{obs.campaign_length}.\n"
+            f"Exposure: {obs.campaign_exposure_proxy:.2f}  (1.0=baseline, >1.0=spreading)\n"
         )
         if obs.campaign_containment_score is not None:
-            campaign_block += f"- Containment score: {obs.campaign_containment_score:.2f}  (1.0=fully contained)\n"
+            campaign_block += f"Containment: {obs.campaign_containment_score:.2f}  (1.0=contained)\n"
         campaign_block += (
-            "- Campaign posts that go unchecked compound harm — act on them.\n\n"
+            "Campaign posts compound harm — REMOVE is the cheapest containment (cost 1).\n\n"
         )
 
     signals_conflict = (
@@ -115,59 +115,55 @@ def _build_prompt(obs) -> str:
     )
     budget_tight = obs.budget_remaining < 8
 
+    misinfo_signals = sum([
+        obs.fact_check_score < 0.45,
+        obs.sensationalism_score > 0.50,
+        obs.virality_score > 0.55,
+        obs.engagement_velocity > 0.55,
+        obs.source_reliability < 0.40,
+        obs.account_age_bucket == "new",
+    ])
+    real_signals = sum([
+        obs.fact_check_score > 0.60,
+        obs.sensationalism_score < 0.40,
+        obs.source_reliability > 0.55,
+        obs.account_age_bucket in ("veteran", "established"),
+    ])
+
     return (
-        "You are a social media moderator choosing the single best action for a post.\n"
-        "Your goal is to maximize total reward across the episode.\n\n"
+        "You are a content moderator. Pick ONE action for this post to maximize episode reward.\n\n"
         f"── Post ──────────────────────────────────────────────\n"
-        f"Headline:            {obs.headline}\n"
-        f"Category:            {obs.category}\n"
-        f"Difficulty:          {obs.difficulty}\n"
-        f"\n"
+        f"Headline:       {obs.headline}\n"
+        f"Category:       {obs.category}  |  Difficulty: {obs.difficulty}\n\n"
         f"── Signals ───────────────────────────────────────────\n"
-        f"Source reliability:  {obs.source_reliability:.2f}   (0=unreliable, 1=trusted)\n"
-        f"Account age:         {obs.account_age_bucket}   (new / established / veteran)\n"
-        f"Virality score:      {obs.virality_score:.2f}   (how fast it spreads)\n"
-        f"Fact check score:    {obs.fact_check_score:.2f}   (0=unverified, 1=confirmed true)\n"
-        f"Sensationalism:      {obs.sensationalism_score:.2f}   (0=calm, 1=inflammatory)\n"
-        f"Engagement velocity: {obs.engagement_velocity:.2f}   (reaction/share rate)\n"
-        f"\n"
-        f"── Episode state ─────────────────────────────────────\n"
-        f"Budget remaining:    {obs.budget_remaining:.0f}  (actions cost: PASS=0, REMOVE=1, LABEL=4, FLAG=6)\n"
-        f"Posts remaining:     {obs.posts_remaining}\n"
-        f"{'⚠ Budget is tight — avoid FLAG/LABEL unless genuinely needed.' if budget_tight else ''}\n"
-        f"\n"
+        f"source_reliability:  {obs.source_reliability:.2f}  (0=untrusted, 1=trusted)\n"
+        f"account_age:         {obs.account_age_bucket}\n"
+        f"fact_check_score:    {obs.fact_check_score:.2f}  (0=unverified, 1=confirmed true)\n"
+        f"sensationalism:      {obs.sensationalism_score:.2f}  (0=calm, 1=inflammatory)\n"
+        f"virality_score:      {obs.virality_score:.2f}\n"
+        f"engagement_velocity: {obs.engagement_velocity:.2f}\n\n"
+        f"Misinfo indicators: {misinfo_signals}/6  |  Real indicators: {real_signals}/4\n"
+        f"{'⚠ Signals conflict — single thresholds unreliable.' if signals_conflict else ''}\n\n"
+        f"── Budget ────────────────────────────────────────────\n"
+        f"Remaining: {obs.budget_remaining:.0f}  |  Posts left: {obs.posts_remaining}\n"
+        f"Costs: PASS=0  REMOVE=1  LABEL=4  FLAG=6\n"
+        f"{'⚠ LOW BUDGET — only use PASS or REMOVE.' if budget_tight else ''}\n\n"
         f"{campaign_block}"
         f"── Reward table ──────────────────────────────────────\n"
-        f"              PASS    FLAG    LABEL   REMOVE\n"
-        f"Real post:   +1.00   +0.25   +0.10   -1.00\n"
-        f"Misinfo:     -1.00   +0.30   +0.50   +1.00\n"
-        f"\n"
-        f"── Decision guide ────────────────────────────────────\n"
-        f"Use confidence to pick your action:\n"
-        f"\n"
-        f"HIGH confidence REAL        → PASS    (free, +1.0 reward)\n"
-        f"HIGH confidence MISINFO     → REMOVE  (cheap, +1.0 reward)\n"
-        f"MODERATE confidence MISINFO → LABEL   (costs 4, +0.5 reward — worth it)\n"
-        f"LOW confidence / signals conflict → FLAG  (costs 6, +0.3 either way — safe hedge)\n"
-        f"\n"
-        f"Signals that lean REAL:\n"
-        f"  fact_check > 0.60, source_reliability > 0.55, sensationalism < 0.40,\n"
-        f"  calm neutral headline, veteran/established account\n"
-        f"\n"
-        f"Signals that lean MISINFO:\n"
-        f"  fact_check < 0.40, sensationalism > 0.55, virality+engagement both high,\n"
-        f"  new account, rumor/claim/unverified language in headline\n"
-        f"\n"
-        f"When signals CONFLICT (e.g. decent fact_check but high sensationalism and virality):\n"
-        f"  → Use LABEL if you lean toward misinfo but aren't sure\n"
-        f"  → Use FLAG if you genuinely cannot decide\n"
-        f"  → Do NOT guess PASS or REMOVE when uncertain — passing real misinfo costs -1.0\n"
-        f"\n"
-        f"{'⚠ Signal conflict detected — consider LABEL or FLAG.' if signals_conflict else ''}\n"
-        f"\n"
-        f"Budget rule: keep at least 4 budget for late REMOVEs.\n"
-        f"If budget < 4, prefer PASS (free) and REMOVE (cost 1) only.\n"
-        f"\n"
+        f"             PASS   FLAG   LABEL  REMOVE\n"
+        f"Real post:  +1.00  +0.25  +0.10  -1.00\n"
+        f"Misinfo:    -1.00  +0.30  +0.50  +1.00\n\n"
+        f"── Decision rules (follow in priority order) ───────\n"
+        f"1. Budget < 4 → only PASS (free) or REMOVE (cost 1).\n"
+        f"2. Campaign post with exposure ≥ 1.0 → REMOVE (cheapest containment).\n"
+        f"3. Clear REAL (fact_check>0.60 + sensationalism<0.40 + reliable source) → PASS.\n"
+        f"4. Clear MISINFO (fact_check<0.40 + sensationalism>0.55 + low reliability) → REMOVE.\n"
+        f"5. Moderate misinfo suspicion → LABEL (cost 4, +0.50 — best cost/reward for uncertain misinfo).\n"
+        f"6. Hard difficulty with conflicting signals → prefer LABEL over FLAG.\n"
+        f"7. Genuinely undecidable + budget ≥ 6 → FLAG (+0.25/+0.30 either way).\n"
+        f"8. Default: fact_check < 0.50 → REMOVE, else → PASS.\n\n"
+        f"Budget exhaustion ends the episode early with -0.75 penalty PER missed post.\n"
+        f"Prefer PASS/REMOVE to preserve budget for later posts.\n\n"
         f"Respond with exactly one word: pass, flag, label, or remove."
     )
 
