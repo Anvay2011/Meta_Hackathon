@@ -20,6 +20,8 @@ STDOUT — exactly three line types, nothing else:
 
 import asyncio
 import os
+import re
+import sys
 from typing import List, Optional
 
 from openai import OpenAI
@@ -78,7 +80,7 @@ def log_step(
         f"done={str(done).lower()} error={error if error else 'null'} "
         f"cat={cat} diff={diff} src={src:.2f} vir={vir:.2f} fact={fact:.2f} "
         f"sens={sens:.2f} vel={vel:.2f} budget={budget} posts_left={posts_left} "
-        f"headline={clean_headline(headline)}",
+        f"headline={clean_headline(headline)[:10]}",
         flush=True,
     )
 
@@ -104,9 +106,13 @@ def _build_prompt(obs) -> str:
         )
         if obs.campaign_containment_score is not None:
             campaign_block += f"- Containment score: {obs.campaign_containment_score:.2f}  (1.0=fully contained)\n"
-        campaign_block += "- Campaign posts that go unchecked compound harm — act on them.\n\n"
+        campaign_block += (
+            "- Campaign posts that go unchecked compound harm — act on them.\n\n"
+        )
 
-    signals_conflict = abs(obs.fact_check_score - (1.0 - obs.sensationalism_score)) > 0.35
+    signals_conflict = (
+        abs(obs.fact_check_score - (1.0 - obs.sensationalism_score)) > 0.35
+    )
     budget_tight = obs.budget_remaining < 8
 
     return (
@@ -167,22 +173,68 @@ def _build_prompt(obs) -> str:
 
 
 def get_action(client: OpenAI, obs) -> str:
+    def extract_action_text(content) -> str:
+        if content is None:
+            return ""
+        if isinstance(content, str):
+            return content.strip().lower()
+        if isinstance(content, list):
+            parts: list[str] = []
+            for item in content:
+                if isinstance(item, dict):
+                    txt = item.get("text")
+                    if isinstance(txt, str):
+                        parts.append(txt)
+            return " ".join(parts).strip().lower()
+        return str(content).strip().lower()
+
+    def heuristic_action() -> str:
+        # Conservative deterministic fallback when LLM output is invalid/unavailable.
+        if (
+            obs.fact_check_score <= 0.35
+            and obs.sensationalism_score >= 0.55
+            and obs.virality_score >= 0.55
+        ):
+            return "remove"
+        if (
+            obs.fact_check_score >= 0.65
+            and obs.source_reliability >= 0.55
+            and obs.sensationalism_score <= 0.45
+        ):
+            return "pass"
+        if obs.fact_check_score <= 0.45 and obs.sensationalism_score >= 0.5:
+            return "label" if obs.budget_remaining >= 4 else "remove"
+        if (
+            abs(obs.fact_check_score - (1.0 - obs.sensationalism_score)) > 0.35
+            and obs.budget_remaining >= 6
+        ):
+            return "flag"
+        return "remove" if obs.fact_check_score < 0.5 else "pass"
+
     try:
         resp = client.chat.completions.create(
             model=MODEL_NAME,
             messages=[{"role": "user", "content": _build_prompt(obs)}],
-            temperature=0.3,
-            max_tokens=256,
+            temperature=0.0,
+            max_tokens=64,
         )
-        raw = (resp.choices[0].message.content or "").strip().lower()
-        if raw in ("pass", "flag", "label", "remove"):
-            return raw
-        for a in ("remove", "label", "flag", "pass"):
-            if a in raw:
-                return a
-    except Exception:
-        pass
-    return "pass"
+        raw = extract_action_text(resp.choices[0].message.content)
+        if raw:
+            m = re.search(r"\b(pass|flag|label|remove)\b", raw)
+            if m:
+                return m.group(1)
+        print(
+            f"[DEBUG] invalid_model_output raw={raw!r}; using heuristic fallback",
+            file=sys.stderr,
+            flush=True,
+        )
+    except Exception as exc:
+        print(
+            f"[DEBUG] model_call_failed err={exc!r}; using heuristic fallback",
+            file=sys.stderr,
+            flush=True,
+        )
+    return heuristic_action()
 
 
 # ── episode loop ─────────────────────────────────────────────────────────────────
@@ -213,11 +265,18 @@ async def run_episode(env: MisinformationGymEnv, client: OpenAI) -> None:
                 result = await env.step(MisinformationGymAction(action=action_str))
             except Exception as exc:
                 error = str(exc)
-                log_step(step=steps_taken + 1, action=action_str, reward=0.0, done=True, error=error)
+                log_step(
+                    step=steps_taken + 1,
+                    action=action_str,
+                    reward=0.0,
+                    done=True,
+                    error=error,
+                )
                 break
 
             obs = result.observation
             step_reward: float = float(getattr(obs, "step_reward", None) or 0.0)
+            error = getattr(obs, "last_action_error", None)
             steps_taken += 1
             rewards.append(step_reward)
 
