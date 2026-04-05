@@ -21,6 +21,7 @@ STDOUT — exactly three line types, nothing else:
 import asyncio
 import os
 import re
+import sys
 from typing import List, Optional
 
 from openai import OpenAI
@@ -214,22 +215,25 @@ def get_action(client: OpenAI, obs) -> str:
         resp = client.chat.completions.create(
             model=MODEL_NAME,
             messages=[{"role": "user", "content": _build_prompt(obs)}],
-            temperature=0.0,
-            max_tokens=64,
+            temperature=0.3,
+            max_tokens=2048,
         )
-        raw = extract_action_text(resp.choices[0].message.content)
+        msg = resp.choices[0].message
+        # content holds the final answer; reasoning holds the CoT (may be long).
+        # Try content first, fall back to reasoning if content is empty.
+        raw = extract_action_text(msg.content)
+        if not raw:
+            raw = extract_action_text(getattr(msg, "reasoning", None))
         if raw:
             m = re.search(r"\b(pass|flag|label|remove)\b", raw)
             if m:
                 return m.group(1)
-        import sys
         print(
             f"[DEBUG] invalid_model_output raw={raw!r}; using heuristic fallback",
             file=sys.stderr,
             flush=True,
         )
     except Exception as exc:
-        import sys
         print(
             f"[DEBUG] model_call_failed err={exc!r}; using heuristic fallback",
             file=sys.stderr,
