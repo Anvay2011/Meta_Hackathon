@@ -85,9 +85,9 @@ def log_step(
     )
 
 
-def log_end(success: bool, steps: int, rewards: List[float]) -> None:
+def log_end(success: bool, steps: int, score: float, rewards: List[float]) -> None:
     print(
-        f"[END] success={str(success).lower()} steps={steps} "
+        f"[END] success={str(success).lower()} steps={steps} score={score:.3f} "
         f"rewards={','.join(f'{r:.2f}' for r in rewards)}",
         flush=True,
     )
@@ -314,7 +314,7 @@ async def run_episode(env: MisinformationGymEnv, client: OpenAI) -> None:
             await env.close()
         except Exception:
             pass
-        log_end(success=success, steps=steps_taken, rewards=rewards)
+        log_end(success=success, steps=steps_taken, score=score, rewards=rewards)
 
 
 # ── main ─────────────────────────────────────────────────────────────────────────
