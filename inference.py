@@ -21,7 +21,6 @@ STDOUT — exactly three line types, nothing else:
 import asyncio
 import os
 import re
-import sys
 from typing import List, Optional
 
 from openai import OpenAI
@@ -223,12 +222,14 @@ def get_action(client: OpenAI, obs) -> str:
             m = re.search(r"\b(pass|flag|label|remove)\b", raw)
             if m:
                 return m.group(1)
+        import sys
         print(
             f"[DEBUG] invalid_model_output raw={raw!r}; using heuristic fallback",
             file=sys.stderr,
             flush=True,
         )
     except Exception as exc:
+        import sys
         print(
             f"[DEBUG] model_call_failed err={exc!r}; using heuristic fallback",
             file=sys.stderr,
