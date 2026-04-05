@@ -2,8 +2,8 @@
 Inference script for MisinformationGym — Meta PyTorch / OpenEnv Hackathon.
 
 Required environment variables:
-    API_BASE_URL        LLM API endpoint       (default: https://router.huggingface.co/v1)
-    MODEL_NAME          Model identifier       (default: Qwen/Qwen2.5-72B-Instruct)
+    API_BASE_URL        LLM API endpoint       (default: https://api.groq.com/openai/v1)
+    MODEL_NAME          Model identifier       (default: openai/gpt-oss-120b)
     HF_TOKEN            API key
     LOCAL_IMAGE_NAME    Docker image name      (injected by judges via from_docker_image())
 
@@ -31,7 +31,7 @@ from misinformation_gym import MisinformationGymAction, MisinformationGymEnv
 IMAGE_NAME: Optional[str] = os.getenv("LOCAL_IMAGE_NAME")
 API_KEY: Optional[str] = os.getenv("HF_TOKEN") or os.getenv("API_KEY")
 API_BASE_URL: str = os.getenv("API_BASE_URL", "https://api.groq.com/openai/v1")
-MODEL_NAME: str = os.getenv("MODEL_NAME", "openai/gpt-oss-20b")
+MODEL_NAME: str = os.getenv("MODEL_NAME", "openai/gpt-oss-120b")
 TASK_NAME: str = os.getenv("MISINFORMATION_GYM_TASK", "mixed")
 ENV_BASE_URL: str = os.getenv("ENV_BASE_URL", "http://localhost:8000")
 BENCHMARK: str = "misinformation_gym"
@@ -48,7 +48,9 @@ def log_start(task: str, env: str, model: str) -> None:
     print(f"[START] task={task} env={env} model={model}", flush=True)
 
 
-def log_step(step: int, action: str, reward: float, done: bool, error: Optional[str]) -> None:
+def log_step(
+    step: int, action: str, reward: float, done: bool, error: Optional[str]
+) -> None:
     error_val = error if error else "null"
     print(
         f"[STEP] step={step} action={action} reward={reward:.2f} "
@@ -174,7 +176,13 @@ async def run_episode(env: MisinformationGymEnv, client: OpenAI) -> None:
                 result = await env.step(MisinformationGymAction(action=action_str))
             except Exception as exc:
                 error = str(exc)
-                log_step(step=steps_taken + 1, action=action_str, reward=0.0, done=True, error=error)
+                log_step(
+                    step=steps_taken + 1,
+                    action=action_str,
+                    reward=0.0,
+                    done=True,
+                    error=error,
+                )
                 break
 
             obs = result.observation
