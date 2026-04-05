@@ -103,6 +103,31 @@ Every episode contains a coordinated misinformation campaign spanning 10–15 co
 
 Passing a fixed integer seed to `PostGenerator` (e.g., `seed=42`) deterministically fixes the RNG state, so every call to `generate()` produces the same sequence of posts in the same order. This matters for evaluation: benchmarks and ablations must be comparable across runs and agent implementations, and reproducible seeds make it possible to construct held-out episode sets that cannot be memorized during training.
 
+## Tasks
+
+MisinformationGym exposes four tasks selectable via `POST /reset {"task_id": "<id>"}`:
+
+| Task ID | Steps | Budget | Description |
+|---|---|---|---|
+| `mixed` (default) | 20 | 22 | Progressive difficulty (easy → medium → hard) with a coordinated misinformation campaign |
+| `easy` | 7 | 30 | Easy-only posts with strongly discriminative signals |
+| `medium` | 7 | 26 | Medium-only posts with narrower signal separation and mild adversarial mixing |
+| `hard` | 6 | 22 | Hard-only posts in adversarial regime where signals are deliberately misleading |
+
+List all tasks:
+
+```bash
+curl http://localhost:8000/tasks
+```
+
+Reset to a specific task:
+
+```bash
+curl -X POST http://localhost:8000/reset \
+  -H "Content-Type: application/json" \
+  -d '{"task_id": "hard", "seed": 42}'
+```
+
 ## Quickstart
 
 Build the image:

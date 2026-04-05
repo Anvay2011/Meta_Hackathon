@@ -14,10 +14,10 @@ except Exception as e:  # pragma: no cover
 
 try:
     from ..models import MisinformationGymAction, MisinformationGymObservation
-    from .misinformation_gym_environment import MisinformationGymEnvironment
+    from .misinformation_gym_environment import MisinformationGymEnvironment, TASK_REGISTRY
 except ImportError:
     from models import MisinformationGymAction, MisinformationGymObservation
-    from server.misinformation_gym_environment import MisinformationGymEnvironment
+    from server.misinformation_gym_environment import MisinformationGymEnvironment, TASK_REGISTRY
 
 
 # Create the app with web interface and README integration
@@ -28,6 +28,26 @@ app = create_app(
     env_name="misinformation_gym",
     max_concurrent_envs=1,  # increase this number to allow more concurrent WebSocket sessions
 )
+
+
+@app.get("/tasks", tags=["Tasks"], summary="List available tasks")
+def list_tasks():
+    """Return all task IDs with metadata.
+
+    Each task can be selected via ``POST /reset {"task_id": "<id>"}``.
+    """
+    return {
+        "tasks": [
+            {
+                "task_id": tid,
+                "description": info["description"],
+                "difficulty": info["difficulty"],
+                "steps": info["steps"],
+            }
+            for tid, info in TASK_REGISTRY.items()
+        ],
+        "total": len(TASK_REGISTRY),
+    }
 
 
 def main(host: str = "0.0.0.0", port: int = 8000):

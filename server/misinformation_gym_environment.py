@@ -23,6 +23,30 @@ from .grader import EXPOSURE_MAX, EXPOSURE_MIN, TASK_BUDGET, Grader, ModerationR
 
 DIFFICULTIES = ["easy", "medium", "hard"]
 
+# Task definitions exposed via /tasks and accepted by reset(task_id=...).
+TASK_REGISTRY: dict[str, dict] = {
+    "mixed": {
+        "description": "Full 20-step episode with progressive difficulty (easy → medium → hard) and a coordinated misinformation campaign.",
+        "difficulty": "mixed",
+        "steps": 20,
+    },
+    "easy": {
+        "description": "7-step episode with only easy-difficulty posts. Signals are strongly discriminative.",
+        "difficulty": "easy",
+        "steps": 7,
+    },
+    "medium": {
+        "description": "7-step episode with only medium-difficulty posts. Signal separation narrows with mild adversarial mixing.",
+        "difficulty": "medium",
+        "steps": 7,
+    },
+    "hard": {
+        "description": "6-step episode with only hard-difficulty posts. Adversarial regime where signals are deliberately misleading.",
+        "difficulty": "hard",
+        "steps": 6,
+    },
+}
+
 
 class MisinformationGymEnvironment(Environment):
     """
@@ -37,6 +61,12 @@ class MisinformationGymEnvironment(Environment):
         PASS=0, REMOVE=1, LABEL=4, FLAG=6
     When the budget is exhausted, the episode ends early and remaining
     un-moderated posts incur a penalty.
+
+    Supports multiple task modes via ``reset(task_id=...)``:
+        - ``"mixed"`` (default): 20-step progressive episode (easy → medium → hard)
+        - ``"easy"``: 7-step easy-only episode
+        - ``"medium"``: 7-step medium-only episode
+        - ``"hard"``: 6-step hard-only episode
     """
 
     SUPPORTS_CONCURRENT_SESSIONS: bool = True
@@ -47,6 +77,7 @@ class MisinformationGymEnvironment(Environment):
             seed = random.randint(0, 2**32 - 1)
         self._seed_rng = random.Random(seed)
         self._state = State(episode_id=str(uuid4()), step_count=0)
+        self._task_id: str = "mixed"
         self._max_steps = 20
         self._total_reward = 0.0
         self._false_positives = 0
@@ -67,6 +98,8 @@ class MisinformationGymEnvironment(Environment):
         self._campaign_containment_threshold: float = 0.85
 
     def _next_difficulty(self) -> str:
+        if self._task_id in ("easy", "medium", "hard"):
+            return self._task_id
         step = self._state.step_count
         if step < 7:
             return "easy"
@@ -78,11 +111,12 @@ class MisinformationGymEnvironment(Environment):
     def _episode_budget_difficulty(self) -> str:
         """Return the difficulty used to set the episode-level work budget.
 
-        The budget is allocated once per episode based on the hardest tier the
-        agent will face.  On a standard 20-step episode that is always "hard"
-        (steps 14–19).  Keeping this as a method makes it easy to override in
-        subclasses or tests without touching the reset logic.
+        For single-difficulty tasks the budget matches that tier.  For the
+        mixed task it uses the hardest tier ("hard") since the agent will
+        face hard posts in the final segment.
         """
+        if self._task_id in ("easy", "medium", "hard"):
+            return self._task_id
         return "hard"
 
     def _make_observation(
@@ -227,7 +261,15 @@ class MisinformationGymEnvironment(Environment):
             return 0.0
         return round((score - 0.5) * 1.2, 3)
 
-    def reset(self, seed: int | None = None) -> MisinformationGymObservation:
+    def reset(self, seed: int | None = None, task_id: str = "mixed", **kwargs) -> MisinformationGymObservation:
+        if task_id not in TASK_REGISTRY:
+            raise ValueError(
+                f"Unknown task_id {task_id!r}. Valid: {list(TASK_REGISTRY)}"
+            )
+
+        self._task_id = task_id
+        self._max_steps = TASK_REGISTRY[task_id]["steps"]
+
         self._state = State(episode_id=str(uuid4()), step_count=0)
         self._total_reward = 0.0
         self._false_positives = 0
@@ -237,9 +279,15 @@ class MisinformationGymEnvironment(Environment):
         post_seed = seed if seed is not None else self._seed_rng.randint(0, 2**32 - 1)
         self._generator = PostGenerator(seed=post_seed)
         self._generator.reset_episode()  # must come before create_campaign_plan to clear headline state
-        self._campaign = self._generator.create_campaign_plan(max_steps=self._max_steps)
+
+        # Campaigns only run in the mixed task (they need multiple difficulty
+        # tiers to be interesting).  Single-difficulty tasks skip campaigns.
+        if self._task_id == "mixed":
+            self._campaign = self._generator.create_campaign_plan(max_steps=self._max_steps)
+        else:
+            self._campaign = None
         self._campaign_pending_impacts = []
-        self._campaign_peak_exposure = self._campaign["exposure"]
+        self._campaign_peak_exposure = self._campaign["exposure"] if self._campaign else 1.0
         self._campaign_time_to_containment = None
         self._campaign_missed_harm = 0.0
 

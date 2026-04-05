@@ -47,6 +47,7 @@ EXPOSURE_MAX: float = 1.65
 CAMPAIGN_BONUS_MIN = -0.6
 CAMPAIGN_BONUS_MAX = 0.6
 
+
 class Grader:
     def grade(self, ground_truth: str, action: str) -> float:
         return REWARD_TABLE[ground_truth][action]
@@ -93,10 +94,7 @@ class ModerationRubric(TrajectoryRubric):
         """
         if not trajectory:
             return 0.0
-        total = sum(
-            getattr(obs, "step_reward", 0.0) or 0.0
-            for _, obs in trajectory
-        )
+        total = sum(getattr(obs, "step_reward", 0.0) or 0.0 for _, obs in trajectory)
         n = len(trajectory)
         min_total = (-1.0 * n) + CAMPAIGN_BONUS_MIN
         max_total = (1.0 * n) + CAMPAIGN_BONUS_MAX
