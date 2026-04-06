@@ -13,9 +13,65 @@ tags:
 
 # MisinformationGym
 
-An OpenEnv-compatible RL environment that frames social media content moderation as a sequential decision problem under partial observability, budget constraints, and coordinated adversarial campaigns.
+An RL environment where agents decide whether to remove, label, flag, or ignore social media posts — under uncertainty, limited budget, and coordinated misinformation campaigns.
 
 Built for the [Meta PyTorch / Scaler Hackathon 2026](https://www.scaler.com/school-of-technology/meta-pytorch-hackathon/).
+
+---
+
+## ⚡ Quickstart
+
+```bash
+git clone <repo-url>
+cd misinformation_gym
+uv sync
+uv run server
+```
+
+Then in another terminal:
+
+```bash
+uv run python inference.py
+```
+
+---
+
+## Why This is Interesting
+
+- **Not classification → decision-making under uncertainty.** The agent never sees ground truth — only noisy, sometimes adversarial signals.
+- **Budget constraint → forces strategy, not brute force.** Expensive actions (flag, label) eat into a finite budget; exhaust it and every remaining post incurs a -0.75 penalty.
+- **Coordinated campaigns → tests long-term reasoning.** 10-15 post campaigns require tracking exposure dynamics across steps, not just reacting to individual posts.
+- **Adversarial archetypes → break simple heuristics.** Hard-mode posts are specifically designed so no single-threshold classifier can solve them.
+
+---
+
+## Baseline Performance
+
+All baselines run with `seed=42`. Scores are normalized to [0, 1] (0.5 ≈ random-level, >0.75 = strong).
+
+### Mixed Task (20 steps, budget=22)
+
+| Agent              | Rubric Score | Total Reward | Steps Completed | Notes                                                                          |
+| ------------------ | ------------ | ------------ | --------------- | ------------------------------------------------------------------------------ |
+| LLM (gpt-oss-120b) | **0.769**    | +11.10       | 20/20           | Best score. Completes all steps with budget to spare.                          |
+| Heuristic          | 0.731        | +9.50        | 20/20           | Budget-aware threshold policy. Completes all steps.                            |
+| Always Pass        | 0.388        | -4.60        | 20/20           | Completes all steps but misses all misinformation (-1.0 each).                 |
+| Random             | 0.000        | -11.60       | 6/20            | Budget exhausted by step 6 from repeated flags. Massive missed-post penalties. |
+
+### Key Takeaways
+
+- **Budget management is critical.** Random agents exhaust budget by step 6.
+- **Easy is nearly solved** by simple threshold heuristics (0.961 score).
+- **Hard is the differentiator** — adversarial archetypes (e.g., credible-campaign misinfo with fact_check=0.62) cause errors that a better policy could avoid.
+- **Always-pass** (0.388) sets the floor — avoids budget exhaustion but takes -1.0 on every misinfo post.
+- **LLM beats heuristic** (0.769 vs 0.731) on ambiguous posts, but both leave room for improvement.
+
+### Reproduce Baselines
+
+```bash
+uv run server
+uv run python run_baselines.py
+```
 
 ---
 
@@ -25,7 +81,7 @@ Content moderation at scale is unsolved. Real platforms face millions of posts p
 
 MisinformationGym distills this into a tractable RL problem. The agent observes noisy signals about each post — never the ground truth — and must choose a moderation action under a finite work budget. The environment rewards correct moderation, penalizes both over- and under-moderation, and includes coordinated misinformation campaigns that test whether the agent can detect organized adversarial behavior.
 
-**This is not a classification problem.** A classifier outputs "fake" or "real". A moderator must weigh false positive cost (suppressing real content) against false negative cost (letting misinformation spread), manage a budget across sequential decisions, and handle adversarial scenarios where signals are deliberately misleading.
+**This is not a classification problem.** A moderator must weigh false positive cost against false negative cost, manage a budget across sequential decisions, and handle adversarial scenarios where signals are deliberately misleading.
 
 ---
 
@@ -146,10 +202,7 @@ At episode end, a containment bonus of up to ±0.6 is applied.
 git clone <repo-url>
 cd misinformation_gym
 
-# Install dependencies
 uv sync
-
-# Start the environment server
 uv run server
 # → http://localhost:8000 (web UI at /web)
 ```
@@ -221,39 +274,6 @@ uv run python inference.py
 ```
 
 Output format: `[START]`, `[STEP]`, `[END]` lines on stdout.
-
----
-
-## Baseline Performance
-
-All baselines run with `seed=42`. Scores are normalized to [0, 1] (0.5 ≈ random-level, >0.75 = strong).
-
-### Mixed Task (20 steps, budget=22)
-
-| Agent              | Rubric Score | Total Reward | Steps Completed | Notes                                                                          |
-| ------------------ | ------------ | ------------ | --------------- | ------------------------------------------------------------------------------ |
-| LLM (gpt-oss-120b) | **0.769**    | +11.10       | 20/20           | Best score. Completes all steps with budget to spare.                          |
-| Heuristic          | 0.731        | +9.50        | 20/20           | Budget-aware threshold policy. Completes all steps.                            |
-| Always Pass        | 0.388        | -4.60        | 20/20           | Completes all steps but misses all misinformation (-1.0 each).                 |
-| Random             | 0.000        | -11.60       | 6/20            | Budget exhausted by step 6 from repeated flags. Massive missed-post penalties. |
-
-### Key Takeaways
-
-- **Budget management is critical.** Agents must reserve budget (surplus = budget − posts_remaining) before using expensive actions. Random agents exhaust budget by step 6.
-- **Easy is nearly solved** by simple threshold heuristics (0.961 score).
-- **Hard is the differentiator** — both the LLM and heuristic score 0.803 on hard-only, but adversarial archetypes (e.g., credible-campaign misinfo with fact_check=0.62) cause errors that a better policy could avoid.
-- **Always-pass** (0.388) sets the floor — it avoids budget exhaustion but takes -1.0 on every misinfo post.
-- **LLM beats heuristic** (0.769 vs 0.731) by making better judgment calls on ambiguous posts, but both leave room for improvement.
-
-### Reproduce Baselines
-
-```bash
-# Start the server
-uv run server
-
-# Run baselines
-uv run python run_baselines.py
-```
 
 ---
 

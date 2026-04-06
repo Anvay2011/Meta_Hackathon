@@ -37,10 +37,7 @@ def heuristic_action(obs) -> str:
         return "pass"
     if obs.fact_check_score <= 0.45 and obs.sensationalism_score >= 0.5:
         return "label" if can_label else "remove"
-    if (
-        abs(obs.fact_check_score - (1.0 - obs.sensationalism_score)) > 0.35
-        and can_flag
-    ):
+    if abs(obs.fact_check_score - (1.0 - obs.sensationalism_score)) > 0.35 and can_flag:
         return "flag"
     return "remove" if obs.fact_check_score < 0.5 else "pass"
 
