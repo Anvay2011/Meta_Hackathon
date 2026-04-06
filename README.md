@@ -19,6 +19,22 @@ Built for the [Meta PyTorch / Scaler Hackathon 2026](https://www.scaler.com/scho
 
 ---
 
+## Contribution
+
+- A reinforcement learning benchmark for moderation decisions under uncertainty and budget constraints
+- Introduces coordinated campaign dynamics as a sequential reasoning challenge — agents must track exposure across 10–15 post campaigns, not just classify individual posts
+- Combines partial observability + adversarial signal generation in a single environment, where no single-threshold classifier can solve the hard tier
+- Even strong LLMs (gpt-oss-120b) score only 0.769, leaving significant room for improved policies — especially on adversarial hard-tier posts
+
+## Use Cases
+
+- Training RL agents for decision-making under uncertainty with asymmetric error costs
+- Evaluating LLMs as moderators (policy + reasoning) on sequential tasks with budget constraints
+- Benchmarking budget-aware sequential policies against adversarial, multi-modal signal distributions
+- Studying coordinated misinformation campaign detection as a dynamic exposure-tracking problem
+
+---
+
 ## ⚡ Quickstart
 
 ```bash
