@@ -106,32 +106,11 @@ def _build_prompt(obs) -> str:
         )
         if obs.campaign_containment_score is not None:
             campaign_block += f"Containment: {obs.campaign_containment_score:.2f}  (1.0=contained)\n"
-        campaign_block += (
-            "Campaign posts compound harm — REMOVE is the cheapest containment (cost 1).\n\n"
-        )
-
-    signals_conflict = (
-        abs(obs.fact_check_score - (1.0 - obs.sensationalism_score)) > 0.35
-    )
-    budget_tight = obs.budget_remaining < 8
-
-    misinfo_signals = sum([
-        obs.fact_check_score < 0.45,
-        obs.sensationalism_score > 0.50,
-        obs.virality_score > 0.55,
-        obs.engagement_velocity > 0.55,
-        obs.source_reliability < 0.40,
-        obs.account_age_bucket == "new",
-    ])
-    real_signals = sum([
-        obs.fact_check_score > 0.60,
-        obs.sensationalism_score < 0.40,
-        obs.source_reliability > 0.55,
-        obs.account_age_bucket in ("veteran", "established"),
-    ])
+        campaign_block += "\n"
 
     return (
-        "You are a content moderator. Pick ONE action for this post to maximize episode reward.\n\n"
+        "You are a social media content moderator. Pick ONE action for this post.\n"
+        "Maximize total reward across the full episode.\n\n"
         f"── Post ──────────────────────────────────────────────\n"
         f"Headline:       {obs.headline}\n"
         f"Category:       {obs.category}  |  Difficulty: {obs.difficulty}\n\n"
@@ -142,28 +121,15 @@ def _build_prompt(obs) -> str:
         f"sensationalism:      {obs.sensationalism_score:.2f}  (0=calm, 1=inflammatory)\n"
         f"virality_score:      {obs.virality_score:.2f}\n"
         f"engagement_velocity: {obs.engagement_velocity:.2f}\n\n"
-        f"Misinfo indicators: {misinfo_signals}/6  |  Real indicators: {real_signals}/4\n"
-        f"{'⚠ Signals conflict — single thresholds unreliable.' if signals_conflict else ''}\n\n"
         f"── Budget ────────────────────────────────────────────\n"
         f"Remaining: {obs.budget_remaining:.0f}  |  Posts left: {obs.posts_remaining}\n"
         f"Costs: PASS=0  REMOVE=1  LABEL=4  FLAG=6\n"
-        f"{'⚠ LOW BUDGET — only use PASS or REMOVE.' if budget_tight else ''}\n\n"
+        f"Budget exhaustion ends the episode early with -0.75 penalty per missed post.\n\n"
         f"{campaign_block}"
         f"── Reward table ──────────────────────────────────────\n"
         f"             PASS   FLAG   LABEL  REMOVE\n"
         f"Real post:  +1.00  +0.25  +0.10  -1.00\n"
         f"Misinfo:    -1.00  +0.30  +0.50  +1.00\n\n"
-        f"── Decision rules (follow in priority order) ───────\n"
-        f"1. Budget < 4 → only PASS (free) or REMOVE (cost 1).\n"
-        f"2. Campaign post with exposure ≥ 1.0 → REMOVE (cheapest containment).\n"
-        f"3. Clear REAL (fact_check>0.60 + sensationalism<0.40 + reliable source) → PASS.\n"
-        f"4. Clear MISINFO (fact_check<0.40 + sensationalism>0.55 + low reliability) → REMOVE.\n"
-        f"5. Moderate misinfo suspicion → LABEL (cost 4, +0.50 — best cost/reward for uncertain misinfo).\n"
-        f"6. Hard difficulty with conflicting signals → prefer LABEL over FLAG.\n"
-        f"7. Genuinely undecidable + budget ≥ 6 → FLAG (+0.25/+0.30 either way).\n"
-        f"8. Default: fact_check < 0.50 → REMOVE, else → PASS.\n\n"
-        f"Budget exhaustion ends the episode early with -0.75 penalty PER missed post.\n"
-        f"Prefer PASS/REMOVE to preserve budget for later posts.\n\n"
         f"Respond with exactly one word: pass, flag, label, or remove."
     )
 
@@ -185,7 +151,12 @@ def get_action(client: OpenAI, obs) -> str:
         return str(content).strip().lower()
 
     def heuristic_action() -> str:
-        # Conservative deterministic fallback when LLM output is invalid/unavailable.
+        # Budget-aware deterministic fallback.
+        # Reserve enough budget so every remaining post can still be REMOVE'd (cost 1).
+        budget_surplus = obs.budget_remaining - obs.posts_remaining
+        can_label = budget_surplus >= 4  # spare 4 beyond the reserve
+        can_flag = budget_surplus >= 6   # spare 6 beyond the reserve
+
         if (
             obs.fact_check_score <= 0.35
             and obs.sensationalism_score >= 0.55
@@ -199,10 +170,10 @@ def get_action(client: OpenAI, obs) -> str:
         ):
             return "pass"
         if obs.fact_check_score <= 0.45 and obs.sensationalism_score >= 0.5:
-            return "label" if obs.budget_remaining >= 4 else "remove"
+            return "label" if can_label else "remove"
         if (
             abs(obs.fact_check_score - (1.0 - obs.sensationalism_score)) > 0.35
-            and obs.budget_remaining >= 6
+            and can_flag
         ):
             return "flag"
         return "remove" if obs.fact_check_score < 0.5 else "pass"

@@ -232,18 +232,18 @@ All baselines run with `seed=42`. Scores are normalized to [0, 1] (0.5 ≈ rando
 
 | Agent              | Rubric Score | Total Reward | Steps Completed | Notes                                                                          |
 | ------------------ | ------------ | ------------ | --------------- | ------------------------------------------------------------------------------ |
-| LLM (gpt-oss-120b) | **TODO**     | TODO         | TODO            | _To be measured — rate limited during initial run_                             |
-| Heuristic          | 0.635        | +3.40        | 12/20           | Budget exhausted at step 12 (flag + label usage). -6.0 missed-post penalty.    |
+| LLM (gpt-oss-120b) | **0.769**    | +11.10       | 20/20           | Best score. Completes all steps with budget to spare.                          |
+| Heuristic          | 0.731        | +9.50        | 20/20           | Budget-aware threshold policy. Completes all steps.                            |
 | Always Pass        | 0.388        | -4.60        | 20/20           | Completes all steps but misses all misinformation (-1.0 each).                 |
 | Random             | 0.000        | -11.60       | 6/20            | Budget exhausted by step 6 from repeated flags. Massive missed-post penalties. |
 
 ### Key Takeaways
 
-- **Budget management is critical.** The heuristic scores well per-step but exhausts budget on `mixed` due to `label` (cost 4) and `flag` (cost 6) usage, missing 8 posts with -0.75 penalty each.
+- **Budget management is critical.** Agents must reserve budget (surplus = budget − posts_remaining) before using expensive actions. Random agents exhaust budget by step 6.
 - **Easy is nearly solved** by simple threshold heuristics (0.961 score).
-- **Hard is deceptive** — the heuristic scores 0.803 because most hard posts happen to be classifiable by fallback rules, but adversarial archetypes (e.g., credible-campaign misinfo with fact_check=0.62) can fool it.
-- **Always-pass** scores 0.388 — it avoids budget exhaustion but takes -1.0 on every misinfo post.
-- **Random** is the worst-case — it scores 0.000 because expensive random actions (flag at cost 6) drain budget immediately.
+- **Hard is the differentiator** — both the LLM and heuristic score 0.803 on hard-only, but adversarial archetypes (e.g., credible-campaign misinfo with fact_check=0.62) cause errors that a better policy could avoid.
+- **Always-pass** (0.388) sets the floor — it avoids budget exhaustion but takes -1.0 on every misinfo post.
+- **LLM beats heuristic** (0.769 vs 0.731) by making better judgment calls on ambiguous posts, but both leave room for improvement.
 
 ### Reproduce Baselines
 

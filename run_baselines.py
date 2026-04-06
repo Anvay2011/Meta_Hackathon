@@ -17,7 +17,12 @@ from misinformation_gym import MisinformationGymAction, MisinformationGymEnv
 
 
 def heuristic_action(obs) -> str:
-    """Deterministic threshold-based heuristic (same as inference.py fallback)."""
+    """Budget-aware deterministic heuristic (same as inference.py fallback)."""
+    # Reserve enough budget so every remaining post can still be REMOVE'd (cost 1).
+    budget_surplus = obs.budget_remaining - obs.posts_remaining
+    can_label = budget_surplus >= 4
+    can_flag = budget_surplus >= 6
+
     if (
         obs.fact_check_score <= 0.35
         and obs.sensationalism_score >= 0.55
@@ -31,10 +36,10 @@ def heuristic_action(obs) -> str:
     ):
         return "pass"
     if obs.fact_check_score <= 0.45 and obs.sensationalism_score >= 0.5:
-        return "label" if obs.budget_remaining >= 4 else "remove"
+        return "label" if can_label else "remove"
     if (
         abs(obs.fact_check_score - (1.0 - obs.sensationalism_score)) > 0.35
-        and obs.budget_remaining >= 6
+        and can_flag
     ):
         return "flag"
     return "remove" if obs.fact_check_score < 0.5 else "pass"
