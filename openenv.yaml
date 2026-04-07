@@ -4,4 +4,13 @@ type: space
 runtime: fastapi
 app: server.app:app
 port: 8000
+tasks:
+  - id: easy
+    grader: server.grader:EasyGrader
+  - id: medium
+    grader: server.grader:MediumGrader
+  - id: hard
+    grader: server.grader:HardGrader
+  - id: mixed
+    grader: server.grader:MixedGrader
 

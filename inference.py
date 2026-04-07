@@ -271,7 +271,7 @@ async def run_episode(env: MisinformationGymEnv, client: OpenAI) -> None:
             )
 
             if result.done:
-                score = float(result.reward or 0.0)
+                score = max(0.01, min(0.99, float(result.reward or 0.0)))
                 break
 
         success = score >= SUCCESS_SCORE_THRESHOLD

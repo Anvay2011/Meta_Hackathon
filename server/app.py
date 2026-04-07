@@ -43,6 +43,7 @@ def list_tasks():
                 "description": info["description"],
                 "difficulty": info["difficulty"],
                 "steps": info["steps"],
+                "has_grader": True,
             }
             for tid, info in TASK_REGISTRY.items()
         ],

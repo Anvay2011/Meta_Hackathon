@@ -101,7 +101,7 @@ class ModerationRubric(TrajectoryRubric):
         if max_total <= min_total:
             return 0.0
         normalized = (total - min_total) / (max_total - min_total)
-        return max(0.0, min(1.0, normalized))
+        return max(0.01, min(0.99, normalized))
 
     def compute_step_rewards(self) -> list[float]:
         """Equal credit assignment — final score applied to all steps."""
@@ -109,3 +109,23 @@ class ModerationRubric(TrajectoryRubric):
             return []
         final = self.score_trajectory(self._trajectory)
         return [final] * len(self._trajectory)
+
+
+class EasyGrader(ModerationRubric):
+    """Grader for the easy task."""
+    pass
+
+
+class MediumGrader(ModerationRubric):
+    """Grader for the medium task."""
+    pass
+
+
+class HardGrader(ModerationRubric):
+    """Grader for the hard task."""
+    pass
+
+
+class MixedGrader(ModerationRubric):
+    """Grader for the mixed task."""
+    pass
