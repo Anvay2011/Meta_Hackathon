@@ -2,15 +2,14 @@ spec_version: 1
 name: misinformation_gym
 type: space
 runtime: fastapi
-app: server.app:app
+app: misinformation_gym.server.app:app
 port: 8000
 tasks:
   - id: easy
-    grader: server.grader:EasyGrader
+    grader: misinformation_gym.server.grader:EasyGrader
   - id: medium
-    grader: server.grader:MediumGrader
+    grader: misinformation_gym.server.grader:MediumGrader
   - id: hard
-    grader: server.grader:HardGrader
+    grader: misinformation_gym.server.grader:HardGrader
   - id: mixed
-    grader: server.grader:MixedGrader
-
+    grader: misinformation_gym.server.grader:MixedGrader
