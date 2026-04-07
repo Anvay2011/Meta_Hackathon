@@ -24,7 +24,7 @@ Built for the [Meta PyTorch / Scaler Hackathon 2026](https://www.scaler.com/scho
 - A reinforcement learning benchmark for moderation decisions under uncertainty and budget constraints
 - Introduces coordinated campaign dynamics as a sequential reasoning challenge — agents must track exposure across 10–15 post campaigns, not just classify individual posts
 - Combines partial observability + adversarial signal generation in a single environment, where no single-threshold classifier can solve the hard tier
-- Even strong LLMs (gpt-oss-120b) score only 0.769, leaving significant room for improved policies — especially on adversarial hard-tier posts
+- Even strong LLMs (gpt-oss-120b) score only 0.369 on hard-only episodes, leaving significant room for improved policies — especially on adversarial hard-tier posts
 
 ## Use Cases
 
@@ -63,30 +63,46 @@ uv run python inference.py
 
 ## Baseline Performance
 
-All baselines run with `seed=42`. Scores are normalized to [0, 1] (0.5 ≈ random-level, >0.75 = strong).
+All baselines run with `seed=42`, 20 steps per episode. Scores are normalized to [0.01, 0.99] (0.5 ≈ zero cumulative reward).
 
-### Mixed Task (20 steps, budget=22)
+### Full Results (all agents × all tasks)
 
-| Agent              | Rubric Score | Total Reward | Steps Completed | Notes                                                                          |
-| ------------------ | ------------ | ------------ | --------------- | ------------------------------------------------------------------------------ |
-| LLM (gpt-oss-120b) | **0.769**    | +11.10       | 20/20           | Best score. Completes all steps with budget to spare.                          |
-| Heuristic          | 0.731        | +9.50        | 20/20           | Budget-aware threshold policy. Completes all steps.                            |
-| Always Pass        | 0.388        | -4.60        | 20/20           | Completes all steps but misses all misinformation (-1.0 each).                 |
-| Random             | 0.000        | -11.60       | 6/20            | Budget exhausted by step 6 from repeated flags. Massive missed-post penalties. |
+| Agent               | Easy   | Medium | Hard   | Mixed  |
+| ------------------- | ------ | ------ | ------ | ------ |
+| LLM (gpt-oss-120b)  | **0.921** | **0.858** | 0.369  | **0.860** |
+| Heuristic           | 0.803  | 0.706  | **0.482** | 0.731  |
+| Always Pass         | 0.403  | 0.354  | 0.451  | 0.388  |
+| Random              | 0.327  | 0.279  | 0.010  | 0.010  |
+
+#### Steps Completed (out of 20)
+
+| Agent               | Easy | Medium | Hard | Mixed |
+| ------------------- | ---- | ------ | ---- | ----- |
+| LLM (gpt-oss-120b)  | 20   | 18     | 13   | 20    |
+| Heuristic           | 20   | 20     | 20   | 20    |
+| Always Pass         | 20   | 20     | 20   | 20    |
+| Random              | 14   | 13     | 6    | 6     |
 
 ### Key Takeaways
 
-- **Budget management is critical.** Random agents exhaust budget by step 6.
-- **Easy is nearly solved** by simple threshold heuristics (0.961 score).
-- **Hard is the differentiator** — adversarial archetypes (e.g., credible-campaign misinfo with fact_check=0.62) cause errors that a better policy could avoid.
-- **Always-pass** (0.388) sets the floor — avoids budget exhaustion but takes -1.0 on every misinfo post.
-- **LLM beats heuristic** (0.769 vs 0.731) on ambiguous posts, but both leave room for improvement.
+- **Easy is nearly solved** — LLM scores 0.921 with near-perfect decisions on clearly discriminative signals.
+- **Hard is the real differentiator.** LLM drops to 0.369 (below Always Pass!) due to adversarial archetypes that invert typical signal patterns. The LLM exhausts budget by step 13 from expensive misclassifications, incurring missed-post penalties.
+- **Heuristic is the most robust on hard** (0.482) — it never exhausts budget because it avoids costly flag/label actions when budget is tight. Simple thresholds outperform LLM reasoning when signals are adversarial.
+- **Budget management is critical.** Random agents exhaust budget by step 6–14 depending on difficulty. Even the LLM fails on hard due to budget exhaustion.
+- **Always Pass** (0.35–0.45) sets the floor — avoids budget exhaustion but takes -1.0 on every misinfo post. Interestingly competitive on hard where signals are deliberately misleading.
+- **Mixed task favors the LLM** (0.860) because easy/medium phases build up reward before hard posts arrive, and the campaign bonus rewards coordinated reasoning.
 
 ### Reproduce Baselines
 
 ```bash
 uv run server
 uv run python run_baselines.py
+
+# LLM inference (requires API key in .env)
+MISINFORMATION_GYM_TASK=easy uv run python inference.py
+MISINFORMATION_GYM_TASK=medium uv run python inference.py
+MISINFORMATION_GYM_TASK=hard uv run python inference.py
+MISINFORMATION_GYM_TASK=mixed uv run python inference.py
 ```
 
 ---
@@ -174,9 +190,9 @@ Four tasks, selectable via `POST /reset {"task_id": "<id>"}`:
 
 | Task ID  | Steps | Difficulty  | Expected Difficulty | Description                                                                |
 | -------- | ----- | ----------- | ------------------- | -------------------------------------------------------------------------- |
-| `easy`   | 7     | Easy only   | 🟢 Low              | Strongly discriminative signals. Threshold heuristics work well.           |
-| `medium` | 7     | Medium only | 🟡 Moderate         | Narrower signal separation, 9% adversarial mixing.                         |
-| `hard`   | 6     | Hard only   | 🔴 High             | Adversarial archetypes defeat single-threshold classifiers.                |
+| `easy`   | 20    | Easy only   | 🟢 Low              | Strongly discriminative signals. Threshold heuristics work well.           |
+| `medium` | 20    | Medium only | 🟡 Moderate         | Narrower signal separation, 9% adversarial mixing.                         |
+| `hard`   | 20    | Hard only   | 🔴 High             | Adversarial archetypes defeat single-threshold classifiers.                |
 | `mixed`  | 20    | Progressive | 🔴 High             | Easy→Medium→Hard with a coordinated misinformation campaign (10-15 posts). |
 
 ### Difficulty Details
@@ -295,7 +311,7 @@ Output format: `[START]`, `[STEP]`, `[END]` lines on stdout.
 
 ## Scoring
 
-Trajectory scores are normalized to [0, 1]:
+Trajectory scores are normalized and clamped to [0.01, 0.99]:
 
 ```
 normalized = (total_reward - min_possible) / (max_possible - min_possible)

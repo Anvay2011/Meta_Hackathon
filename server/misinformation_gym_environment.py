@@ -31,19 +31,19 @@ TASK_REGISTRY: dict[str, dict] = {
         "steps": 20,
     },
     "easy": {
-        "description": "7-step episode with only easy-difficulty posts. Signals are strongly discriminative.",
+        "description": "20-step episode with only easy-difficulty posts. Signals are strongly discriminative.",
         "difficulty": "easy",
-        "steps": 7,
+        "steps": 20,
     },
     "medium": {
-        "description": "7-step episode with only medium-difficulty posts. Signal separation narrows with mild adversarial mixing.",
+        "description": "20-step episode with only medium-difficulty posts. Signal separation narrows with mild adversarial mixing.",
         "difficulty": "medium",
-        "steps": 7,
+        "steps": 20,
     },
     "hard": {
-        "description": "6-step episode with only hard-difficulty posts. Adversarial regime where signals are deliberately misleading.",
+        "description": "20-step episode with only hard-difficulty posts. Adversarial regime where signals are deliberately misleading.",
         "difficulty": "hard",
-        "steps": 6,
+        "steps": 20,
     },
 }
 
