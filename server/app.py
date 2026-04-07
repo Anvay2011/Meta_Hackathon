@@ -20,6 +20,14 @@ except ImportError:
     from server.misinformation_gym_environment import MisinformationGymEnvironment, TASK_REGISTRY
 
 
+TASK_GRADERS = {
+    "easy": "misinformation_gym.server.grader:EasyGrader",
+    "medium": "misinformation_gym.server.grader:MediumGrader",
+    "hard": "misinformation_gym.server.grader:HardGrader",
+    "mixed": "misinformation_gym.server.grader:MixedGrader",
+}
+
+
 # Create the app with web interface and README integration
 app = create_app(
     MisinformationGymEnvironment,
@@ -30,6 +38,22 @@ app = create_app(
 )
 
 
+def get_tasks():
+    """Return task specs with explicit grader bindings for validators."""
+    return [
+        {
+            "id": tid,
+            "task_id": tid,
+            "grader": TASK_GRADERS[tid],
+            "description": info["description"],
+            "difficulty": info["difficulty"],
+            "steps": info["steps"],
+            "has_grader": True,
+        }
+        for tid, info in TASK_REGISTRY.items()
+    ]
+
+
 @app.get("/tasks", tags=["Tasks"], summary="List available tasks")
 def list_tasks():
     """Return all task IDs with metadata.
@@ -37,16 +61,7 @@ def list_tasks():
     Each task can be selected via ``POST /reset {"task_id": "<id>"}``.
     """
     return {
-        "tasks": [
-            {
-                "task_id": tid,
-                "description": info["description"],
-                "difficulty": info["difficulty"],
-                "steps": info["steps"],
-                "has_grader": True,
-            }
-            for tid, info in TASK_REGISTRY.items()
-        ],
+        "tasks": get_tasks(),
         "total": len(TASK_REGISTRY),
     }
 
