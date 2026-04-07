@@ -6,14 +6,10 @@ app: misinformation_gym.server.app:app
 port: 8000
 tasks:
   - id: easy
-    description: 20-step easy-only episode with strongly discriminative signals.
-    grader: block
+    grader: misinformation_gym.server.grader:EasyGrader
   - id: medium
-    description: 20-step medium-only episode with narrower signal separation.
-    grader: block
+    grader: misinformation_gym.server.grader:MediumGrader
   - id: hard
-    description: 20-step hard-only episode with adversarial signal patterns.
-    grader: block
+    grader: misinformation_gym.server.grader:HardGrader
   - id: mixed
-    description: 20-step progressive episode with a coordinated campaign.
-    grader: block
+    grader: misinformation_gym.server.grader:MixedGrader
