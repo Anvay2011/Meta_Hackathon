@@ -286,6 +286,11 @@ class MisinformationGymEnvironment(Environment):
             self._campaign = self._generator.create_campaign_plan(max_steps=self._max_steps)
         else:
             self._campaign = None
+
+        # Tell the rubric whether this episode has a campaign so it uses
+        # the correct normalization range.
+        if self.rubric is not None:
+            self.rubric.has_campaign = self._campaign is not None
         self._campaign_pending_impacts = []
         self._campaign_peak_exposure = self._campaign["exposure"] if self._campaign else 1.0
         self._campaign_time_to_containment = None

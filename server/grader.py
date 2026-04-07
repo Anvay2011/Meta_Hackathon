@@ -83,23 +83,29 @@ class ModerationRubric(TrajectoryRubric):
     Judges can read ``env.rubric.last_score`` after an episode.
     """
 
-    def __init__(self):
+    def __init__(self, has_campaign: bool = False):
         super().__init__(intermediate_reward=0.0)
+        self.has_campaign = has_campaign
 
     def score_trajectory(self, trajectory) -> float:
-        """Normalize cumulative step rewards to 0.0–1.0.
+        """Normalize cumulative step rewards to [0.01, 0.99].
 
-        Base per-step rewards are in [-1, +1], and a single campaign bonus
-        is added on the final step in [CAMPAIGN_BONUS_MIN, CAMPAIGN_BONUS_MAX].
+        Base per-step rewards are in [-1, +1]. For tasks with campaigns,
+        a single campaign bonus in [CAMPAIGN_BONUS_MIN, CAMPAIGN_BONUS_MAX]
+        is added on the final step and included in the normalization range.
         """
         if not trajectory:
-            return 0.0
+            return 0.01
         total = sum(getattr(obs, "step_reward", 0.0) or 0.0 for _, obs in trajectory)
         n = len(trajectory)
-        min_total = (-1.0 * n) + CAMPAIGN_BONUS_MIN
-        max_total = (1.0 * n) + CAMPAIGN_BONUS_MAX
+        if self.has_campaign:
+            min_total = (-1.0 * n) + CAMPAIGN_BONUS_MIN
+            max_total = (1.0 * n) + CAMPAIGN_BONUS_MAX
+        else:
+            min_total = -1.0 * n
+            max_total = 1.0 * n
         if max_total <= min_total:
-            return 0.0
+            return 0.01
         normalized = (total - min_total) / (max_total - min_total)
         return max(0.01, min(0.99, normalized))
 
