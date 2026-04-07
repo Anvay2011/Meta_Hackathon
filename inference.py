@@ -15,7 +15,7 @@ Optional:
 STDOUT — exactly three line types, nothing else:
     [START] task=<task> env=<benchmark> model=<model>
     [STEP]  step=<n> action=<action> reward=<0.00> done=<true|false> error=<msg|null>
-    [END]   success=<true|false> steps=<n> rewards=<r1,r2,...,rn>
+    [END]   task=<task> success=<true|false> steps=<n> score=<0.000> rewards=<r1,r2,...,rn>
 """
 
 import asyncio
@@ -85,9 +85,11 @@ def log_step(
     )
 
 
-def log_end(success: bool, steps: int, score: float, rewards: List[float]) -> None:
+def log_end(
+    task: str, success: bool, steps: int, score: float, rewards: List[float]
+) -> None:
     print(
-        f"[END] success={str(success).lower()} steps={steps} score={score:.3f} "
+        f"[END] task={task} success={str(success).lower()} steps={steps} score={score:.3f} "
         f"rewards={','.join(f'{r:.2f}' for r in rewards)}",
         flush=True,
     )
@@ -281,7 +283,13 @@ async def run_episode(env: MisinformationGymEnv, client: OpenAI) -> None:
             await env.close()
         except Exception:
             pass
-        log_end(success=success, steps=steps_taken, score=score, rewards=rewards)
+        log_end(
+            task=TASK_NAME,
+            success=success,
+            steps=steps_taken,
+            score=score,
+            rewards=rewards,
+        )
 
 
 # ── main ─────────────────────────────────────────────────────────────────────────
