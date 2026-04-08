@@ -21,10 +21,14 @@ Built for the [Meta PyTorch / Scaler Hackathon 2026](https://www.scaler.com/scho
 
 ## Contribution
 
-- A reinforcement learning benchmark for moderation decisions under uncertainty and budget constraints
-- Introduces coordinated campaign dynamics as a sequential reasoning challenge — agents must track exposure across 10–15 post campaigns, not just classify individual posts
-- Combines partial observability + adversarial signal generation in a single environment, where no single-threshold classifier can solve the hard tier
-- Even strong LLMs (gpt-oss-120b) score only 0.369 on hard-only episodes, leaving significant room for improved policies — especially on adversarial hard-tier posts
+**MisinformationGym is the first RL environment that treats content moderation as a budget-constrained sequential decision problem under adversarial signal manipulation.**
+
+Unlike prior moderation benchmarks that frame the task as binary classification on static datasets, this environment requires agents to:
+
+- **Manage finite resources** across sequential decisions — expensive actions (flag, label) consume budget, forcing strategic trade-offs rather than brute-force classification
+- **Track coordinated campaigns** spanning 10–15 posts with shared exposure dynamics, requiring long-horizon reasoning beyond per-post reactions
+- **Reason under adversarial noise** — hard-tier posts use six archetypes that defeat any single-threshold classifier, demanding joint signal pattern analysis
+- **Leave room for real progress** — even strong LLMs (gpt-oss-120b) score only 0.369 on hard-only episodes, below the Always Pass baseline
 
 ## Use Cases
 
@@ -36,6 +40,8 @@ Built for the [Meta PyTorch / Scaler Hackathon 2026](https://www.scaler.com/scho
 ---
 
 ## ⚡ Quickstart
+
+Requires [uv](https://docs.astral.sh/uv/) — a fast Python package manager (`curl -LsSf https://astral.sh/uv/install.sh | sh`).
 
 ```bash
 git clone <repo-url>
@@ -104,16 +110,6 @@ MISINFORMATION_GYM_TASK=medium uv run python inference.py
 MISINFORMATION_GYM_TASK=hard uv run python inference.py
 MISINFORMATION_GYM_TASK=mixed uv run python inference.py
 ```
-
----
-
-## Motivation
-
-Content moderation at scale is unsolved. Real platforms face millions of posts per day with incomplete information, asymmetric error costs (censoring legitimate speech vs. letting misinformation spread), and adversarial actors who adapt to detection systems.
-
-MisinformationGym distills this into a tractable RL problem. The agent observes noisy signals about each post — never the ground truth — and must choose a moderation action under a finite work budget. The environment rewards correct moderation, penalizes both over- and under-moderation, and includes coordinated misinformation campaigns that test whether the agent can detect organized adversarial behavior.
-
-**This is not a classification problem.** A moderator must weigh false positive cost against false negative cost, manage a budget across sequential decisions, and handle adversarial scenarios where signals are deliberately misleading.
 
 ---
 
@@ -309,7 +305,8 @@ Output format: `[START]`, `[STEP]`, `[END]` lines on stdout.
 
 ---
 
-## Scoring
+<details>
+<summary><strong>Scoring Details</strong></summary>
 
 Trajectory scores are normalized and clamped to [0.01, 0.99]:
 
@@ -318,6 +315,10 @@ normalized = (total_reward - min_possible) / (max_possible - min_possible)
 ```
 
 Where `min_possible = -1.0 × steps + campaign_bonus_min` and `max_possible = +1.0 × steps + campaign_bonus_max`. A score of 0.5 ≈ zero cumulative reward.
+
+See [`server/grader.py`](server/grader.py) for the full implementation.
+
+</details>
 
 ---
 
