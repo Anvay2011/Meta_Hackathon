@@ -6,10 +6,18 @@ app: server.app:app
 port: 8000
 tasks:
   - id: easy
-    grader: server.grader:EasyGrader
+    difficulty: easy
+    max_steps: 20
+    grader: misinformation_gym.server.grader:EasyGrader
   - id: medium
-    grader: server.grader:MediumGrader
+    difficulty: medium
+    max_steps: 20
+    grader: misinformation_gym.server.grader:MediumGrader
   - id: hard
-    grader: server.grader:HardGrader
+    difficulty: hard
+    max_steps: 20
+    grader: misinformation_gym.server.grader:HardGrader
   - id: mixed
-    grader: server.grader:MixedGrader
+    difficulty: mixed
+    max_steps: 20
+    grader: misinformation_gym.server.grader:MixedGrader

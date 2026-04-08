@@ -34,7 +34,7 @@ IMAGE_NAME: Optional[str] = os.getenv("LOCAL_IMAGE_NAME")
 API_KEY: Optional[str] = os.getenv("HF_TOKEN") or os.getenv("API_KEY")
 API_BASE_URL: str = os.getenv("API_BASE_URL", "https://router.huggingface.co/v1")
 MODEL_NAME: str = os.getenv("MODEL_NAME", "Qwen/Qwen2.5-72B-Instruct")
-TASK_NAME: str = os.getenv("MISINFORMATION_GYM_TASK", "mixed")
+TASK_NAME: str = os.getenv("MISINFORMATION_GYM_TASK", "all")
 ENV_BASE_URL: str = os.getenv("ENV_BASE_URL", "http://localhost:8000")
 BENCHMARK: str = "misinformation_gym"
 
@@ -214,16 +214,16 @@ def get_action(client: OpenAI, obs) -> str:
 # ── episode loop ─────────────────────────────────────────────────────────────────
 
 
-async def run_episode(env: MisinformationGymEnv, client: OpenAI) -> None:
+async def run_episode(env: MisinformationGymEnv, client: OpenAI, task_name: str) -> None:
     rewards: List[float] = []
     steps_taken: int = 0
     score: float = 0.0
     success: bool = False
 
-    log_start(task=TASK_NAME, env=BENCHMARK, model=MODEL_NAME)
+    log_start(task=task_name, env=BENCHMARK, model=MODEL_NAME)
 
     try:
-        reset_kwargs: dict = {"task_id": TASK_NAME}
+        reset_kwargs: dict = {"task_id": task_name}
         if SEED is not None:
             reset_kwargs["seed"] = SEED
 
@@ -284,7 +284,7 @@ async def run_episode(env: MisinformationGymEnv, client: OpenAI) -> None:
         except Exception:
             pass
         log_end(
-            task=TASK_NAME,
+            task=task_name,
             success=success,
             steps=steps_taken,
             score=score,
@@ -295,16 +295,22 @@ async def run_episode(env: MisinformationGymEnv, client: OpenAI) -> None:
 # ── main ─────────────────────────────────────────────────────────────────────────
 
 
+ALL_TASKS = ["easy", "medium", "hard", "mixed"]
+
+
 async def main() -> None:
     client = OpenAI(base_url=API_BASE_URL, api_key=API_KEY)
 
-    if IMAGE_NAME:
-        env = await MisinformationGymEnv.from_docker_image(IMAGE_NAME)
-    else:
-        env = MisinformationGymEnv(base_url=ENV_BASE_URL)
-        await env.connect()
+    tasks = ALL_TASKS if TASK_NAME == "all" else [TASK_NAME]
 
-    await run_episode(env, client)
+    for task_name in tasks:
+        if IMAGE_NAME:
+            env = await MisinformationGymEnv.from_docker_image(IMAGE_NAME)
+        else:
+            env = MisinformationGymEnv(base_url=ENV_BASE_URL)
+            await env.connect()
+
+        await run_episode(env, client, task_name)
 
 
 if __name__ == "__main__":
