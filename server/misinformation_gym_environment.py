@@ -11,7 +11,7 @@ import random
 from uuid import uuid4
 
 from openenv.core.env_server.interfaces import Environment
-from openenv.core.env_server.types import State
+from openenv.core.env_server.types import EnvironmentMetadata, State
 
 try:
     from ..models import MisinformationGymAction, MisinformationGymObservation
@@ -403,6 +403,18 @@ class MisinformationGymEnvironment(Environment):
         )
         obs.reward = self._apply_rubric(action, obs)
         return obs
+
+    def get_metadata(self) -> EnvironmentMetadata:
+        return EnvironmentMetadata(
+            name="misinformation_gym",
+            description=(
+                "Budget-constrained sequential content moderation under adversarial signal noise. "
+                "Agents decide to pass, flag, label, or remove social media posts across episodes "
+                "with coordinated misinformation campaigns, finite work budgets, and six adversarial "
+                "signal archetypes designed to defeat single-threshold classifiers."
+            ),
+            version="1.0.0",
+        )
 
     @property
     def state(self) -> State:

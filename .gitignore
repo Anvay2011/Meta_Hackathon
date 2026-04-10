@@ -3,3 +3,6 @@ __pycache__
 *.egg-info
 server/__pycache__
 .env
+
+fixes.md
+.codex

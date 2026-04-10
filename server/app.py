@@ -34,7 +34,7 @@ app = create_app(
     MisinformationGymAction,
     MisinformationGymObservation,
     env_name="misinformation_gym",
-    max_concurrent_envs=1,  # increase this number to allow more concurrent WebSocket sessions
+    max_concurrent_envs=50,
 )
 
 
