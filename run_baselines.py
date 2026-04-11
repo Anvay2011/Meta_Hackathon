@@ -18,10 +18,28 @@ from misinformation_gym import MisinformationGymAction, MisinformationGymEnv
 
 def heuristic_action(obs) -> str:
     """Budget-aware deterministic heuristic (same as inference.py fallback)."""
-    # Reserve enough budget so every remaining post can still be REMOVE'd (cost 1).
+    # Reserve 1 unit per remaining post
     budget_surplus = obs.budget_remaining - obs.posts_remaining
-    can_label = budget_surplus >= 4
-    can_flag = budget_surplus >= 6
+    can_flag = budget_surplus >= 2  # flag costs 2
+    can_label = budget_surplus >= 3  # label costs 3
+
+    diff = getattr(obs, "difficulty", "medium")
+
+    if diff == "hard":
+        # Hard mode: adversarial signals; flag is the safe hedge.
+        if (
+            obs.fact_check_score <= 0.38
+            and obs.sensationalism_score >= 0.65
+            and obs.virality_score >= 0.50
+        ):
+            return "remove"
+        if (
+            obs.fact_check_score >= 0.65
+            and obs.source_reliability >= 0.60
+            and obs.sensationalism_score <= 0.40
+        ):
+            return "pass"
+        return "flag" if can_flag else "pass"
 
     if (
         obs.fact_check_score <= 0.35
@@ -37,7 +55,7 @@ def heuristic_action(obs) -> str:
         return "pass"
     if obs.fact_check_score <= 0.45 and obs.sensationalism_score >= 0.5:
         return "label" if can_label else "remove"
-    if abs(obs.fact_check_score - (1.0 - obs.sensationalism_score)) > 0.35 and can_flag:
+    if abs(obs.fact_check_score - (1.0 - obs.sensationalism_score)) > 0.25 and can_flag:
         return "flag"
     return "remove" if obs.fact_check_score < 0.5 else "pass"
 

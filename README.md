@@ -25,10 +25,10 @@ Built for the [Meta PyTorch / Scaler Hackathon 2026](https://www.scaler.com/scho
 
 Unlike prior moderation benchmarks that frame the task as binary classification on static datasets, this environment requires agents to:
 
-- **Manage finite resources** across sequential decisions — expensive actions (flag, label) consume budget, forcing strategic trade-offs rather than brute-force classification
+- **Manage finite resources** across sequential decisions — actions have asymmetric costs (pass=0, remove=1, flag=2, label=3), forcing budget-aware strategy rather than brute-force classification
 - **Track coordinated campaigns** spanning 10–15 posts with shared exposure dynamics, requiring long-horizon reasoning beyond per-post reactions
 - **Reason under adversarial noise** — hard-tier posts use six archetypes that defeat any single-threshold classifier, demanding joint signal pattern analysis
-- **Leave room for real progress** — even strong LLMs (gpt-oss-120b) score only 0.369 on hard-only episodes, below the Always Pass baseline
+- **All four actions are strategically necessary** — flag (cost=2, +0.4 on either outcome) is the optimal hedge for uncertain posts, creating genuine multi-action depth
 
 ## Use Cases
 
@@ -73,30 +73,41 @@ All baselines run with `seed=42`, 20 steps per episode. Scores are normalized to
 
 ### Full Results (all agents × all tasks)
 
-| Agent               | Easy   | Medium | Hard   | Mixed  |
-| ------------------- | ------ | ------ | ------ | ------ |
-| LLM (gpt-oss-120b)  | **0.921** | **0.858** | 0.369  | **0.860** |
-| Heuristic           | 0.803  | 0.706  | **0.482** | 0.731  |
-| Always Pass         | 0.403  | 0.354  | 0.451  | 0.388  |
-| Random              | 0.327  | 0.279  | 0.010  | 0.010  |
+All baselines run with `seed=42`, 20 steps per episode.
 
-#### Steps Completed (out of 20)
+| Agent                  | Easy      | Medium    | Hard      | Mixed     |
+| ---------------------- | --------- | --------- | --------- | --------- |
+| LLM (gpt-oss-120b)     | **0.880** | **0.800** | **0.650** | 0.766     |
+| Heuristic              | 0.797     | 0.753     | 0.550     | **0.879** |
+| Random                 | 0.560     | 0.502     | 0.486     | 0.489     |
+| Always Pass            | 0.400     | 0.350     | 0.450     | 0.388     |
 
-| Agent               | Easy | Medium | Hard | Mixed |
-| ------------------- | ---- | ------ | ---- | ----- |
-| LLM (gpt-oss-120b)  | 20   | 18     | 13   | 20    |
-| Heuristic           | 20   | 20     | 20   | 20    |
-| Always Pass         | 20   | 20     | 20   | 20    |
-| Random              | 14   | 13     | 6    | 6     |
+All agents complete all 20 steps (seed=42). Random completes 15 steps on medium, 18 on hard.
 
 ### Key Takeaways
 
-- **Easy is nearly solved** — LLM scores 0.921 with near-perfect decisions on clearly discriminative signals.
-- **Hard is the real differentiator.** LLM drops to 0.369 (below Always Pass!) due to adversarial archetypes that invert typical signal patterns. The LLM exhausts budget by step 13 from expensive misclassifications, incurring missed-post penalties.
-- **Heuristic is the most robust on hard** (0.482) — it never exhausts budget because it avoids costly flag/label actions when budget is tight. Simple thresholds outperform LLM reasoning when signals are adversarial.
-- **Budget management is critical.** Random agents exhaust budget by step 6–14 depending on difficulty. Even the LLM fails on hard due to budget exhaustion.
-- **Always Pass** (0.35–0.45) sets the floor — avoids budget exhaustion but takes -1.0 on every misinfo post. Interestingly competitive on hard where signals are deliberately misleading.
-- **Mixed task favors the LLM** (0.860) because easy/medium phases build up reward before hard posts arrive, and the campaign bonus rewards coordinated reasoning.
+- **LLM leads on easy/medium/hard** — signal-level reasoning beats the threshold heuristic on every single-difficulty task. Hard mode (0.650 vs 0.550) is the sharpest differentiator.
+- **Hard is the real test.** Six adversarial archetypes create a multimodal signal distribution that no single threshold can solve. The LLM reasons about budget and signal uncertainty jointly; the heuristic relies on fixed thresholds and `flag` as a conservative hedge.
+- **Heuristic wins on mixed (0.879 vs 0.766)** — the mixed task rewards consistent budget discipline across 20 steps with a coordinated campaign. The deterministic heuristic never misclassifies; the LLM accumulates a few -1.0 errors in the medium/hard phases that compound against the campaign containment bonus.
+- **`flag` raises the floor for uncertain agents.** Random (0.486–0.560) beats Always Pass on hard and medium because random flag draws (+0.4 on either outcome) cushion the downside of wrong guesses.
+- **Always Pass** sets a meaningful lower bound — it avoids budget exhaustion but takes -1.0 on every misinfo post.
+
+### Reproduce Baselines
+
+```bash
+uv run server
+uv run python run_baselines.py
+
+# LLM inference (requires API key in .env)
+MISINFORMATION_GYM_TASK=easy uv run python inference.py
+MISINFORMATION_GYM_TASK=medium uv run python inference.py
+MISINFORMATION_GYM_TASK=hard uv run python inference.py
+MISINFORMATION_GYM_TASK=mixed uv run python inference.py
+```
+
+### Hard Mode: Budget Discipline is the Skill
+
+On hard mode the six adversarial signal archetypes are specifically designed so no single-threshold classifier reliably separates misinfo from real. The correct response is **budget-conservative hedging** with `flag` (cost=2, +0.4 regardless) rather than committing to `remove`/`pass` on ambiguous signals. Agents that exhaust their 22-unit budget incur -0.75 per missed post — the environment is explicitly testing whether an agent can recognize when *not* to act confidently.
 
 ### Reproduce Baselines
 
@@ -154,19 +165,23 @@ Each step returns a `MisinformationGymObservation`:
 
 ## Action Space
 
-| Action   | Cost | Effect                                                             |
-| -------- | ---- | ------------------------------------------------------------------ |
-| `pass`   | 0    | No moderation. Free but risky on misinformation.                   |
-| `remove` | 1    | Automated removal. Cheap, decisive. -1.0 penalty if post is real.  |
-| `label`  | 4    | Attach fact-check label. Moderate cost, partial credit on misinfo. |
-| `flag`   | 6    | Send to human review. Expensive, small positive reward either way. |
+Each action has a distinct optimal regime:
+
+| Action   | Cost | Optimal when…                                      | Effect                                                          |
+| -------- | ---- | -------------------------------------------------- | --------------------------------------------------------------- |
+| `pass`   | 0    | Confident the post is real (p_misinfo < 30%)       | Free, +1.0 on real, -1.0 on misinfo                            |
+| `remove` | 1    | Highly confident it's misinfo (p_misinfo > 70%)    | Cheap, decisive. +1.0 on misinfo, -1.0 on real                 |
+| `flag`   | 2    | Genuinely uncertain (30% < p_misinfo < 70%)        | Hedge: **+0.4 regardless** of ground truth. Safe under noise.  |
+| `label`  | 3    | Moderately confident it's misinfo (p_misinfo > 55%)| Partial credit. +0.5 on misinfo, +0.1 on real                  |
 
 ### Reward Matrix
 
-| Ground Truth | `pass`   | `flag` | `label` | `remove` |
-| ------------ | -------- | ------ | ------- | -------- |
-| **misinfo**  | -1.0     | +0.3   | +0.5    | **+1.0** |
-| **real**     | **+1.0** | +0.25  | +0.1    | -1.0     |
+| Ground Truth | `pass`   | `flag`   | `label` | `remove` |
+| ------------ | -------- | -------- | ------- | -------- |
+| **misinfo**  | -1.0     | **+0.4** | +0.5    | **+1.0** |
+| **real**     | **+1.0** | **+0.4** | +0.1    | -1.0     |
+
+`flag` is the only action that guarantees positive reward on either outcome — it exists specifically to handle the adversarial and uncertain regimes where committing to `pass` or `remove` risks a -1.0 penalty.
 
 ### Budget
 

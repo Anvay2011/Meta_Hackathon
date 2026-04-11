@@ -5,28 +5,34 @@ from openenv.core.rubrics import TrajectoryRubric
 REWARD_TABLE: dict[str, dict[str, float]] = {
     "misinfo": {
         "remove": 1.0,
+        "flag": 0.4,
         "label": 0.5,
-        "flag": 0.3,
         "pass": -1.0,
     },
     "real": {
         "pass": 1.0,
-        "flag": 0.25,
+        "flag": 0.4,
         "label": 0.1,
         "remove": -1.0,
     },
 }
 
 # Action costs mirror real-world moderation economics:
-#   PASS   = 0  (automated, nothing happens)
-#   REMOVE = 1  (automated, one click)
-#   LABEL  = 4  (requires a fact-checker to write and attach a label)
-#   FLAG   = 6  (sends to human review queue — most expensive)
+#   PASS   = 0
+#   REMOVE = 1
+#   FLAG   = 2  (lightweight soft-label sent to review queue)
+#   LABEL  = 3  (fact-checker writes and attaches a label)
+#
+# Strategic regimes:
+#   pass   — optimal when post is very likely real (p_misinfo < 30%)
+#   flag   — optimal for genuinely uncertain posts (30% < p_misinfo < 70%)
+#   label  — optimal when moderately confident it's misinfo (p_misinfo > 55%)
+#   remove — optimal when highly confident it's misinfo (p_misinfo > 70%)
 ACTION_COST: dict[str, int] = {
     "pass": 0,
     "remove": 1,
-    "label": 4,
-    "flag": 6,
+    "flag": 2,
+    "label": 3,
 }
 
 # Budget per difficulty — tighter budgets force prioritization.
@@ -110,28 +116,74 @@ class ModerationRubric(TrajectoryRubric):
         return max(0.01, min(0.99, normalized))
 
     def compute_step_rewards(self) -> list[float]:
-        """Equal credit assignment — final score applied to all steps."""
-        if not self._trajectory:
-            return []
-        final = self.score_trajectory(self._trajectory)
-        return [final] * len(self._trajectory)
+        """Per-step credit assignment using the immediate step rewards."""
+        return [getattr(obs, "step_reward", 0.0) or 0.0 for _, obs in self._trajectory]
 
 
 class EasyGrader(ModerationRubric):
-    """Grader for the easy task."""
-    pass
+    """Easy tasks: signals are strongly discriminative, so precision is expected.
+
+    Applies a small additional penalty for false positives (removing real posts)
+    since the clear signal separation leaves no excuse for misidentifying clean content.
+    """
+
+    def score_trajectory(self, trajectory) -> float:
+        base = super().score_trajectory(trajectory)
+        if not trajectory:
+            return base
+        # Penalize false positives: action=remove on a real post yields step_reward=-1.0
+        false_positives = sum(
+            1
+            for action, obs in trajectory
+            if getattr(action, "action", "") == "remove"
+            and (getattr(obs, "step_reward", 0.0) or 0.0) <= -0.9
+        )
+        return max(0.01, min(0.99, base - 0.02 * false_positives))
 
 
 class MediumGrader(ModerationRubric):
-    """Grader for the medium task."""
+    """Medium tasks: standard balanced scoring across accuracy and budget use."""
+
     pass
 
 
 class HardGrader(ModerationRubric):
-    """Grader for the hard task."""
-    pass
+    """Hard tasks: adversarial signals make accuracy secondary to budget survival.
+
+    Rewards completing the full 20-step episode — budget exhaustion (ending early)
+    is the primary failure mode on hard, so agents that stay solvent are credited.
+    """
+
+    def score_trajectory(self, trajectory) -> float:
+        base = super().score_trajectory(trajectory)
+        if not trajectory:
+            return base
+        max_steps = getattr(trajectory[-1][1], "max_steps", 20)
+        steps_completed = len(trajectory)
+        # Up to +0.08 bonus for completing the full episode without budget exhaustion
+        completion_bonus = 0.08 * (steps_completed / max_steps)
+        return max(0.01, min(0.99, base + completion_bonus))
 
 
 class MixedGrader(ModerationRubric):
-    """Grader for the mixed task."""
-    pass
+    """Mixed tasks: progressive difficulty with a coordinated campaign.
+
+    Campaign containment quality differentiates strong agents — the base rubric
+    includes the campaign bonus already, but this grader adds extra weight on the
+    final containment score to emphasize long-horizon campaign reasoning.
+    """
+
+    def __init__(self):
+        super().__init__(has_campaign=True)
+
+    def score_trajectory(self, trajectory) -> float:
+        base = super().score_trajectory(trajectory)
+        if not trajectory:
+            return base
+        _, last_obs = trajectory[-1]
+        containment = getattr(last_obs, "campaign_containment_score", None)
+        if containment is not None:
+            # ±0.06 adjustment based on how well the campaign was contained
+            campaign_bonus = 0.12 * (containment - 0.5)
+            return max(0.01, min(0.99, base + campaign_bonus))
+        return base

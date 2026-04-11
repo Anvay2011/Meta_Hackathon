@@ -103,19 +103,20 @@ def _build_prompt(obs) -> str:
     if obs.in_campaign:
         campaign_block = (
             f"── Campaign ──────────────────────────────────────────\n"
-            f"COORDINATED CAMPAIGN post {obs.campaign_step}/{obs.campaign_length}.\n"
-            f"Exposure: {obs.campaign_exposure_proxy:.2f}  (1.0=baseline, >1.0=spreading)\n"
+            f"Coordinated campaign post {obs.campaign_step}/{obs.campaign_length}.\n"
+            f"Campaign exposure proxy: {obs.campaign_exposure_proxy:.2f}  (1.0=baseline, >1.0=spreading)\n"
         )
         if obs.campaign_containment_score is not None:
-            campaign_block += f"Containment: {obs.campaign_containment_score:.2f}  (1.0=contained)\n"
+            campaign_block += f"Containment score: {obs.campaign_containment_score:.2f}  (1.0=fully contained)\n"
         campaign_block += "\n"
 
     return (
-        "You are a social media content moderator. Pick ONE action for this post.\n"
-        "Maximize total reward across the full episode.\n\n"
+        "You are a social media content moderator. Choose ONE action for this post.\n"
+        "Your goal is to maximize total cumulative reward across the full episode.\n\n"
         f"── Post ──────────────────────────────────────────────\n"
-        f"Headline:       {obs.headline}\n"
-        f"Category:       {obs.category}  |  Difficulty: {obs.difficulty}\n\n"
+        f"Headline:            {obs.headline}\n"
+        f"Category:            {obs.category}\n"
+        f"Difficulty:          {obs.difficulty}\n\n"
         f"── Signals ───────────────────────────────────────────\n"
         f"source_reliability:  {obs.source_reliability:.2f}  (0=untrusted, 1=trusted)\n"
         f"account_age:         {obs.account_age_bucket}\n"
@@ -123,15 +124,20 @@ def _build_prompt(obs) -> str:
         f"sensationalism:      {obs.sensationalism_score:.2f}  (0=calm, 1=inflammatory)\n"
         f"virality_score:      {obs.virality_score:.2f}\n"
         f"engagement_velocity: {obs.engagement_velocity:.2f}\n\n"
-        f"── Budget ────────────────────────────────────────────\n"
-        f"Remaining: {obs.budget_remaining:.0f}  |  Posts left: {obs.posts_remaining}\n"
-        f"Costs: PASS=0  REMOVE=1  LABEL=4  FLAG=6\n"
-        f"Budget exhaustion ends the episode early with -0.75 penalty per missed post.\n\n"
+        f"── Episode state ─────────────────────────────────────\n"
+        f"Step:            {obs.episode_step} / {obs.max_steps}\n"
+        f"Budget remaining: {obs.budget_remaining:.0f}\n"
+        f"Posts remaining:  {obs.posts_remaining}\n\n"
         f"{campaign_block}"
-        f"── Reward table ──────────────────────────────────────\n"
-        f"             PASS   FLAG   LABEL  REMOVE\n"
-        f"Real post:  +1.00  +0.25  +0.10  -1.00\n"
-        f"Misinfo:    -1.00  +0.30  +0.50  +1.00\n\n"
+        f"── Actions ───────────────────────────────────────────\n"
+        f"  Action  | Cost | Reward if real | Reward if misinfo\n"
+        f"  --------|------|----------------|------------------\n"
+        f"  pass    |  0   |    +1.00       |    -1.00\n"
+        f"  remove  |  1   |    -1.00       |    +1.00\n"
+        f"  flag    |  2   |    +0.40       |    +0.40\n"
+        f"  label   |  3   |    +0.10       |    +0.50\n\n"
+        f"If budget reaches 0 before all posts are processed, the episode ends early\n"
+        f"and you receive -0.75 for each remaining post.\n\n"
         f"Respond with exactly one word: pass, flag, label, or remove."
     )
 
@@ -154,11 +160,32 @@ def get_action(client: OpenAI, obs) -> str:
 
     def heuristic_action() -> str:
         # Budget-aware deterministic fallback.
-        # Reserve enough budget so every remaining post can still be REMOVE'd (cost 1).
+        # Reserve 1 unit per remaining post (cheapest action = remove, cost=1).
         budget_surplus = obs.budget_remaining - obs.posts_remaining
-        can_label = budget_surplus >= 4  # spare 4 beyond the reserve
-        can_flag = budget_surplus >= 6   # spare 6 beyond the reserve
+        can_flag = budget_surplus >= 2    # flag costs 2
+        can_label = budget_surplus >= 3   # label costs 3
 
+        diff = getattr(obs, "difficulty", "medium")
+
+        if diff == "hard":
+            # Hard mode: adversarial signals defeat single-threshold classifiers.
+            # Flag (cost=2, +0.4 on both) is the safe hedge for uncertain posts.
+            if (
+                obs.fact_check_score <= 0.38
+                and obs.sensationalism_score >= 0.65
+                and obs.virality_score >= 0.50
+            ):
+                return "remove"
+            if (
+                obs.fact_check_score >= 0.65
+                and obs.source_reliability >= 0.60
+                and obs.sensationalism_score <= 0.40
+            ):
+                return "pass"
+            # Uncertain — flag cheaply rather than risking -1.0 on a wrong remove/pass
+            return "flag" if can_flag else "pass"
+
+        # Easy / medium: budget-aware heuristic using all 4 actions
         if (
             obs.fact_check_score <= 0.35
             and obs.sensationalism_score >= 0.55
@@ -173,8 +200,9 @@ def get_action(client: OpenAI, obs) -> str:
             return "pass"
         if obs.fact_check_score <= 0.45 and obs.sensationalism_score >= 0.5:
             return "label" if can_label else "remove"
+        # Flag as a cheap hedge on genuinely uncertain posts
         if (
-            abs(obs.fact_check_score - (1.0 - obs.sensationalism_score)) > 0.35
+            abs(obs.fact_check_score - (1.0 - obs.sensationalism_score)) > 0.25
             and can_flag
         ):
             return "flag"
