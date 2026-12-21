@@ -11,6 +11,10 @@ tags:
   - openenv
 ---
 
+> **About this fork.** This is my copy of **MisinformationGym**, which I built with Naman Bansal for the **Meta PyTorch / Scaler Hackathon 2026**. The original is [namanbnsl/misinformation_gym](https://github.com/namanbnsl/misinformation_gym).
+>
+> **My part:** the inference and baseline-scoring script (`inference.py`), work on the episode generator and grader (`server/generator.py`, `server/grader.py`), the environment tests and the submission write-up.
+
 # MisinformationGym
 
 An RL environment where agents decide whether to remove, label, flag, or ignore social media posts — under uncertainty, limited budget, and coordinated misinformation campaigns.
@@ -360,3 +364,8 @@ misinformation_gym/
 ├── openenv.yaml           # OpenEnv spec
 └── pyproject.toml         # Dependencies
 ```
+
+
+## Licence
+
+MIT, see [LICENSE](LICENSE).
