@@ -13,7 +13,7 @@ tags:
 
 > **About this fork.** This is my copy of **MisinformationGym**, which I built with Naman Bansal for the **Meta PyTorch / Scaler Hackathon 2026**. The original is [namanbnsl/misinformation_gym](https://github.com/namanbnsl/misinformation_gym).
 >
-> **My part:** the inference and baseline-scoring script (`inference.py`), work on the episode generator and grader (`server/generator.py`, `server/grader.py`), the environment tests and the submission write-up.
+> **My part:** the inference and baseline-scoring script (`inference.py`), work on the episode generator and grader (`server/generator.py`, `server/grader.py`) and the submission write-up.
 
 # MisinformationGym
 
@@ -25,7 +25,7 @@ Built for the [Meta PyTorch / Scaler Hackathon 2026](https://www.scaler.com/scho
 
 ## Contribution
 
-**MisinformationGym is the first RL environment that treats content moderation as a budget-constrained sequential decision problem under adversarial signal manipulation.**
+**MisinformationGym treats content moderation as a budget-constrained sequential decision problem under adversarial signal manipulation.**
 
 Unlike prior moderation benchmarks that frame the task as binary classification on static datasets, this environment requires agents to:
 
@@ -48,8 +48,8 @@ Unlike prior moderation benchmarks that frame the task as binary classification 
 Requires [uv](https://docs.astral.sh/uv/) — a fast Python package manager (`curl -LsSf https://astral.sh/uv/install.sh | sh`).
 
 ```bash
-git clone <repo-url>
-cd misinformation_gym
+git clone https://github.com/Anvay2011/Meta_Hackathon.git
+cd Meta_Hackathon
 uv sync
 uv run server
 ```
@@ -95,19 +95,6 @@ All agents complete all 20 steps (seed=42). Random completes 15 steps on medium,
 - **Heuristic wins on mixed (0.879 vs 0.766)** — the mixed task rewards consistent budget discipline across 20 steps with a coordinated campaign. The deterministic heuristic never misclassifies; the LLM accumulates a few -1.0 errors in the medium/hard phases that compound against the campaign containment bonus.
 - **`flag` raises the floor for uncertain agents.** Random (0.486–0.560) beats Always Pass on hard and medium because random flag draws (+0.4 on either outcome) cushion the downside of wrong guesses.
 - **Always Pass** sets a meaningful lower bound — it avoids budget exhaustion but takes -1.0 on every misinfo post.
-
-### Reproduce Baselines
-
-```bash
-uv run server
-uv run python run_baselines.py
-
-# LLM inference (requires API key in .env)
-MISINFORMATION_GYM_TASK=easy uv run python inference.py
-MISINFORMATION_GYM_TASK=medium uv run python inference.py
-MISINFORMATION_GYM_TASK=hard uv run python inference.py
-MISINFORMATION_GYM_TASK=mixed uv run python inference.py
-```
 
 ### Hard Mode: Budget Discipline is the Skill
 
@@ -246,8 +233,8 @@ At episode end, a containment bonus of up to ±0.6 is applied.
 ### Install & Run
 
 ```bash
-git clone <repo-url>
-cd misinformation_gym
+git clone https://github.com/Anvay2011/Meta_Hackathon.git
+cd Meta_Hackathon
 
 uv sync
 uv run server
@@ -350,7 +337,8 @@ Passing a fixed seed to `POST /reset {"seed": 42}` deterministically fixes all R
 ## Project Structure
 
 ```
-misinformation_gym/
+<repo root>
+├── misinformation_gym/    # Thin wrappers so the code also imports as a package from a checkout
 ├── models.py              # Pydantic observation & action models
 ├── client.py              # Async WebSocket client (MisinformationGymEnv)
 ├── server/
