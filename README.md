@@ -86,7 +86,7 @@ All baselines run with `seed=42`, 20 steps per episode.
 | Random                 | 0.560     | 0.502     | 0.486     | 0.489     |
 | Always Pass            | 0.400     | 0.350     | 0.450     | 0.388     |
 
-All agents complete all 20 steps (seed=42). Random completes 15 steps on medium, 18 on hard.
+Every agent completes all 20 steps, except Random, which runs out of budget early on medium (15 steps) and hard (18 steps).
 
 ### Key Takeaways
 
