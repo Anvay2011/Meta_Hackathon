@@ -8,7 +8,7 @@ Required environment variables:
     LOCAL_IMAGE_NAME    Docker image name      (injected by judges)
 
 Optional:
-    MISINFORMATION_GYM_TASK   Task: mixed | easy | medium | hard  (default: mixed)
+    MISINFORMATION_GYM_TASK   Task: all | mixed | easy | medium | hard  (default: all)
     MISINFORMATION_GYM_SEED   Integer seed for reproducibility    (default: 42)
     ENV_BASE_URL              Env server URL for local dev        (default: http://localhost:8000)
 

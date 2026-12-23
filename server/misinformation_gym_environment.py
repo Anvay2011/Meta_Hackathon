@@ -58,15 +58,15 @@ class MisinformationGymEnvironment(Environment):
 
     The agent operates under a *work budget* that varies by task difficulty.
     Different actions cost different amounts:
-        PASS=0, REMOVE=1, LABEL=4, FLAG=6
+        PASS=0, REMOVE=1, FLAG=2, LABEL=3
     When the budget is exhausted, the episode ends early and remaining
     un-moderated posts incur a penalty.
 
     Supports multiple task modes via ``reset(task_id=...)``:
         - ``"mixed"`` (default): 20-step progressive episode (easy → medium → hard)
-        - ``"easy"``: 7-step easy-only episode
-        - ``"medium"``: 7-step medium-only episode
-        - ``"hard"``: 6-step hard-only episode
+        - ``"easy"``: 20-step easy-only episode
+        - ``"medium"``: 20-step medium-only episode
+        - ``"hard"``: 20-step hard-only episode
     """
 
     SUPPORTS_CONCURRENT_SESSIONS: bool = True

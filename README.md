@@ -104,14 +104,20 @@ On hard mode the six adversarial signal archetypes are specifically designed so 
 
 ```bash
 uv run server
+
+# In another terminal: heuristic on all four tasks, random and always-pass on mixed
 uv run python run_baselines.py
 
-# LLM inference (requires API key in .env)
+# LLM (the table used gpt-oss-120b; without MODEL_NAME the script uses Qwen/Qwen2.5-72B-Instruct)
+export HF_TOKEN="your-api-key"
+export MODEL_NAME="openai/gpt-oss-120b"
 MISINFORMATION_GYM_TASK=easy uv run python inference.py
 MISINFORMATION_GYM_TASK=medium uv run python inference.py
 MISINFORMATION_GYM_TASK=hard uv run python inference.py
 MISINFORMATION_GYM_TASK=mixed uv run python inference.py
 ```
+
+For the random and always-pass scores on the other tasks, change `task="mixed"` in `main()` of `run_baselines.py`.
 
 ---
 
@@ -306,6 +312,11 @@ curl -X POST http://localhost:8000/step \
 export HF_TOKEN="your-api-key"
 uv run python inference.py
 ```
+
+- `HF_TOKEN` must be exported in the shell. The script does not read a `.env` file.
+- With no `MISINFORMATION_GYM_TASK`, it runs all four tasks.
+- If the model can't be reached, the script falls back to the heuristic and says so on stderr (`model_call_failed`), so check for that before trusting a score.
+- The `openai` package it uses is installed by `uv sync`, as a dependency of `openenv-core`.
 
 Output format: `[START]`, `[STEP]`, `[END]` lines on stdout.
 
